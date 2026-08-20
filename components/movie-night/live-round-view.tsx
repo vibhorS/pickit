@@ -3,6 +3,7 @@
 import { Heart, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { DecisionMovieCard } from "@/components/movie-night/decision-movie-card";
+import { SwipeableVoteShell } from "@/components/rating/swipeable-vote-shell";
 import { Button } from "@/components/ui/button";
 import type { CollectionMovie } from "@/lib/services/movie-service";
 import type { MovieNightLastOutcome } from "@/lib/movie-night/live/types";
@@ -24,6 +25,8 @@ export function LiveRoundView({
   onWatch,
   onPass,
 }: LiveRoundViewProps) {
+  const inputLocked = hasVoted || busy;
+
   return (
     <div className="mx-auto w-full max-w-3xl">
       <AnimatePresence mode="wait">
@@ -40,51 +43,51 @@ export function LiveRoundView({
         ) : null}
       </AnimatePresence>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={item.movie.id}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.28, ease: "easeOut" }}
-        >
-          <DecisionMovieCard
-            movie={item.movie}
-            source={item.source}
-            metadata={item.metadata}
-            addedByUserId={item.addedByUserId}
-            showOverview
-          />
-        </motion.div>
-      </AnimatePresence>
-
-      <div className="mt-8 flex flex-col items-center gap-3">
-        {hasVoted ? null : (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex w-full max-w-md gap-3"
-          >
-            <Button
-              variant="secondary"
-              className="flex-1"
-              disabled={busy}
-              onClick={onPass}
-            >
-              <X className="mr-2 size-4" aria-hidden="true" />
-              Pass
-            </Button>
-            <Button
-              className="flex-1"
-              disabled={busy}
-              onClick={onWatch}
-            >
-              <Heart className="mr-2 size-4" aria-hidden="true" />
-              Watch
-            </Button>
-          </motion.div>
-        )}
-      </div>
+      <SwipeableVoteShell
+        key={item.movie.id}
+        disabled={inputLocked}
+        likeLabel="Watch"
+        passLabel="Pass"
+        onVote={(vote) => {
+          if (vote === "like") onWatch();
+          else onPass();
+        }}
+        footer={(commit) =>
+          hasVoted ? (
+            <p className="px-5 pb-5 text-center text-sm text-netflix-muted sm:px-6 sm:pb-6">
+              Waiting for your crew…
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:px-6 sm:pb-6">
+              <Button
+                variant="secondary"
+                className="w-full sm:flex-1"
+                disabled={busy}
+                onClick={() => void commit("pass")}
+              >
+                <X className="mr-2 size-4" aria-hidden="true" />
+                Pass
+              </Button>
+              <Button
+                className="w-full sm:flex-1"
+                disabled={busy}
+                onClick={() => void commit("like")}
+              >
+                <Heart className="mr-2 size-4" aria-hidden="true" />
+                Watch
+              </Button>
+            </div>
+          )
+        }
+      >
+        <DecisionMovieCard
+          movie={item.movie}
+          source={item.source}
+          metadata={item.metadata}
+          addedByUserId={item.addedByUserId}
+          showOverview
+        />
+      </SwipeableVoteShell>
     </div>
   );
 }

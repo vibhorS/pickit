@@ -19,6 +19,8 @@ type SyncedMovieNightPlayProps = {
   session: MovieNightLiveSession;
   /** Catalog seed only — resolved movies come from session.activeMovieIds. */
   catalogItems?: CollectionMovie[];
+  /** Subtle vibe eyebrow on the decision screen (UI only). */
+  vibeLabel?: string | null;
   onSessionChange: (session: MovieNightLiveSession) => void;
   onExit: () => void;
 };
@@ -26,6 +28,7 @@ type SyncedMovieNightPlayProps = {
 export function SyncedMovieNightPlay({
   session,
   catalogItems = [],
+  vibeLabel = null,
   onSessionChange,
   onExit,
 }: SyncedMovieNightPlayProps) {
@@ -332,13 +335,17 @@ export function SyncedMovieNightPlay({
   }
 
   if (session.state === "MOVIE_ROUND" && currentItem) {
-    const total = Math.max(session.activeMovieIds.length, 1);
-    const position = Math.min(session.currentMovieIndex + 1, total);
     return (
       <FadeIn className="pb-10">
-        <p className="mb-4 text-center text-xs font-medium uppercase tracking-[0.18em] text-netflix-muted">
-          Movie {position}
-        </p>
+        {vibeLabel ? (
+          <p className="mb-4 text-center text-xs font-medium tracking-[0.04em] text-netflix-muted">
+            Tonight&apos;s vibe · {vibeLabel}
+          </p>
+        ) : (
+          <p className="mb-4 text-center text-xs font-medium uppercase tracking-[0.18em] text-netflix-muted">
+            Movie Night
+          </p>
+        )}
         {error ? (
           <p className="mb-4 text-center text-sm text-rose-400">{error}</p>
         ) : null}

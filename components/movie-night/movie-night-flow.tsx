@@ -19,6 +19,10 @@ import { FadeIn } from "@/components/ui/fade-in";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
 import { movieNightLiveService } from "@/lib/movie-night/live/service";
 import type { MovieNightLiveSession } from "@/lib/movie-night/live/types";
+import {
+  formatTonightVibeLabel,
+  resolveVibeNames,
+} from "@/lib/movie-night/vibe-label";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import type { MovieNightCollectionCard } from "@/lib/movie-night-types";
 import { analytics } from "@/lib/observability/analytics";
@@ -168,6 +172,18 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     }
     return [...byId.values()];
   }, [resolvedCards]);
+
+  const tonightVibeLabel = useMemo(() => {
+    if (!session?.selectedListIds.length) return null;
+    const names = resolveVibeNames(
+      session.selectedListIds,
+      listOptions.map((entry) => ({
+        id: entry.collection.id,
+        name: entry.collection.name,
+      })),
+    );
+    return formatTonightVibeLabel(names);
+  }, [listOptions, session?.selectedListIds]);
 
   const applySession = useCallback((next: MovieNightLiveSession | null) => {
     setSession(next);
@@ -362,6 +378,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
       <SyncedMovieNightPlay
         session={session}
         catalogItems={catalogItems}
+        vibeLabel={tonightVibeLabel}
         onSessionChange={onLiveSessionChange}
         onExit={exitToLobby}
       />

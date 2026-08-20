@@ -15,23 +15,32 @@ type SwipeableVoteShellProps = {
   onVote: (vote: VoteValue) => void;
   children: ReactNode;
   footer: (vote: (value: VoteValue) => void) => ReactNode;
+  /** When true, drag is off (e.g. already voted / submitting). */
+  disabled?: boolean;
+  likeLabel?: string;
+  passLabel?: string;
 };
 
 export function SwipeableVoteShell({
   onVote,
   children,
   footer,
+  disabled = false,
+  likeLabel = "I'd Watch",
+  passLabel = "Not for Me",
 }: SwipeableVoteShellProps) {
   const [locked, setLocked] = useState(false);
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-240, 0, 240], [-11, 0, 11]);
   const likeTint = useTransform(x, [0, SWIPE_THRESHOLD], [0, 0.2]);
   const passTint = useTransform(x, [-SWIPE_THRESHOLD, 0], [0.2, 0]);
-  const likeLabel = useTransform(x, [36, SWIPE_THRESHOLD], [0, 1]);
-  const passLabel = useTransform(x, [-SWIPE_THRESHOLD, -36], [1, 0]);
+  const likeLabelOpacity = useTransform(x, [36, SWIPE_THRESHOLD], [0, 1]);
+  const passLabelOpacity = useTransform(x, [-SWIPE_THRESHOLD, -36], [1, 0]);
+
+  const dragEnabled = !locked && !disabled;
 
   async function commit(vote: VoteValue) {
-    if (locked) return;
+    if (locked || disabled) return;
     setLocked(true);
 
     const exitX =
@@ -47,7 +56,7 @@ export function SwipeableVoteShell({
     _: unknown,
     info: { offset: { x: number }; velocity: { x: number } },
   ) {
-    if (locked) return;
+    if (locked || disabled) return;
 
     const shouldLike =
       info.offset.x > SWIPE_THRESHOLD || info.velocity.x > 850;
@@ -70,7 +79,7 @@ export function SwipeableVoteShell({
   return (
     <motion.div
       style={{ x, rotate }}
-      drag={locked ? false : "x"}
+      drag={dragEnabled ? "x" : false}
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.82}
       onDragEnd={handleDragEnd}
@@ -90,16 +99,16 @@ export function SwipeableVoteShell({
       <motion.span
         aria-hidden="true"
         className="pointer-events-none absolute left-4 top-4 z-20 rounded-full border border-emerald-200/30 bg-black/35 px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-emerald-100 backdrop-blur-sm"
-        style={{ opacity: likeLabel }}
+        style={{ opacity: likeLabelOpacity }}
       >
-        I&apos;d Watch
+        {likeLabel}
       </motion.span>
       <motion.span
         aria-hidden="true"
         className="pointer-events-none absolute right-4 top-4 z-20 rounded-full border border-rose-200/25 bg-black/35 px-3 py-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-rose-100 backdrop-blur-sm"
-        style={{ opacity: passLabel }}
+        style={{ opacity: passLabelOpacity }}
       >
-        Not for Me
+        {passLabel}
       </motion.span>
 
       <div className="relative z-0">{children}</div>
