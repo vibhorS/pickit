@@ -10,6 +10,8 @@ type ProviderChipsProps = {
   availability: WatchAvailability | null | undefined;
   /** Expanded TMDB provider ids the household owns. */
   householdProviderIds?: number[];
+  /** When true, only show providers that match household selection. */
+  onlyHousehold?: boolean;
   /** When true, show “Currently unavailable to stream” if empty. */
   showUnavailable?: boolean;
   className?: string;
@@ -18,6 +20,7 @@ type ProviderChipsProps = {
 export function ProviderChips({
   availability,
   householdProviderIds = [],
+  onlyHousehold = false,
   showUnavailable = true,
   className = "",
 }: ProviderChipsProps) {
@@ -25,7 +28,15 @@ export function ProviderChips({
     return null;
   }
 
-  const providers = availability.providers;
+  const owned = new Set(householdProviderIds);
+  const householdConfigured = householdProviderIds.length > 0;
+  const providers =
+    onlyHousehold && householdConfigured
+      ? availability.providers.filter((provider) =>
+          owned.has(provider.providerId),
+        )
+      : availability.providers;
+
   if (providers.length === 0) {
     if (!showUnavailable) return null;
     if (availability.status === "error") return null;
@@ -33,15 +44,15 @@ export function ProviderChips({
       <p
         className={`text-[0.625rem] leading-snug text-netflix-muted/60 ${className}`}
       >
-        Currently unavailable to stream
+        {onlyHousehold && householdConfigured
+          ? "Not on your Crew’s streaming services"
+          : "Currently unavailable to stream"}
       </p>
     );
   }
 
-  const owned = new Set(householdProviderIds);
-  const householdConfigured = householdProviderIds.length > 0;
   const matchesHousehold = householdConfigured
-    ? providers.some((provider) => owned.has(provider.providerId))
+    ? availability.providers.some((provider) => owned.has(provider.providerId))
     : true;
 
   return (
@@ -60,7 +71,7 @@ export function ProviderChips({
           </li>
         ))}
       </ul>
-      {householdConfigured && !matchesHousehold ? (
+      {!onlyHousehold && householdConfigured && !matchesHousehold ? (
         <p className="text-[0.625rem] leading-snug text-amber-200/75">
           Not included in your household subscriptions
         </p>

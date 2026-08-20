@@ -12,10 +12,15 @@ import type {
 } from "@/lib/crew/types";
 
 function mapCrew(row: Record<string, unknown>): Crew {
+  const rawServices = row.streaming_services;
+  const streamingServices = Array.isArray(rawServices)
+    ? [...new Set(rawServices.map((id) => Number(id)).filter((id) => Number.isFinite(id)))]
+    : [];
   return {
     id: String(row.id),
     name: String(row.name),
     avatarUrl: (row.avatar_url as string | null) ?? null,
+    streamingServices,
     createdBy: String(row.created_by),
     updatedBy: String(row.updated_by),
     createdAt: String(row.created_at),
@@ -70,6 +75,10 @@ export type CrewRepository = {
   listMembershipsForUser(userId: string): Promise<CrewMember[]>;
   getById(crewId: string): Promise<Crew | null>;
   updateCrew(crewId: string, userId: string, patch: { name?: string }): Promise<Crew>;
+  updateStreamingServices(
+    crewId: string,
+    streamingServices: number[],
+  ): Promise<Crew>;
   softDeleteCrew(crewId: string): Promise<void>;
   listMembers(crewId: string): Promise<CrewMember[]>;
   listMemberProfiles(crewId: string): Promise<UserProfile[]>;
@@ -242,6 +251,30 @@ export function createCrewRepository(): CrewRepository {
       const crew = await this.getById(crewId);
       if (!crew) throw new Error("Crew renamed but could not be reloaded.");
       return crew;
+    },
+
+    async updateStreamingServices(crewId, streamingServices) {
+      const supabase = getSupabaseBrowserClient();
+      const next = [
+        ...new Set(
+          streamingServices
+            .map((id) => Number(id))
+            .filter((id) => Number.isFinite(id)),
+        ),
+      ];
+      const { data: rpcRow, error: rpcError } = await supabase.rpc(
+        "update_crew_streaming_services",
+        {
+          p_crew_id: crewId,
+          p_streaming_services: next,
+        },
+      );
+      if (rpcError) throw new Error(rpcError.message);
+      const row = Array.isArray(rpcRow) ? rpcRow[0] : rpcRow;
+      if (!row || typeof row !== "object") {
+        throw new Error("Could not update crew streaming services.");
+      }
+      return mapCrew(row as Record<string, unknown>);
     },
 
     async listMembers(crewId) {

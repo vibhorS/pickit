@@ -1,14 +1,19 @@
 "use client";
 
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { RecommendationContext } from "@/components/recommendation/recommendation-context";
+import { ProviderChips } from "@/components/streaming/provider-chips";
 import { PosterImage } from "@/components/ui/poster-image";
+import { useWatchProviders } from "@/hooks/use-watch-providers";
+import { expandCrewProviderIds } from "@/lib/streaming/provider-catalog";
 import type {
   Movie,
   RecommendationMetadata,
   RecommendationSource,
 } from "@/lib/types";
 import { useCollaborationStore } from "@/store/collaboration-store";
+import { useCrewStore } from "@/store/crew-store";
 
 type DecisionMovieCardProps = {
   movie: Movie;
@@ -27,15 +32,50 @@ function formatRuntime(minutes: number): string | null {
   return `${hours}h ${mins}m`;
 }
 
-function StreamingPlaceholder() {
+function MovieNightStreamingAvailability({ movie }: { movie: Movie }) {
+  const crew = useCrewStore((state) => state.crew);
+  const selectedIds = crew?.streamingServices ?? [];
+  const householdProviderIds = useMemo(
+    () => expandCrewProviderIds(selectedIds),
+    [selectedIds],
+  );
+  const refs = useMemo(
+    () => [
+      {
+        id: movie.id,
+        mediaType:
+          movie.mediaType === "tv" ? ("tv" as const) : ("movie" as const),
+      },
+    ],
+    [movie.id, movie.mediaType],
+  );
+  const { get, isRefreshing } = useWatchProviders(refs);
+  const availability = get(movie.id);
+
   return (
     <div className="rounded-xl bg-white/[0.04] px-4 py-4">
       <p className="text-xs font-medium uppercase tracking-wide text-netflix-muted/70">
         Where to watch
       </p>
-      <p className="mt-1.5 text-sm text-netflix-muted">
-        Streaming availability coming soon.
-      </p>
+      <div className="mt-2">
+        {!availability && isRefreshing ? (
+          <p className="text-sm text-netflix-muted">Checking availability…</p>
+        ) : !availability ? (
+          <p className="text-sm text-netflix-muted">
+            Currently unavailable to stream
+          </p>
+        ) : selectedIds.length === 0 ? (
+          <p className="text-sm text-netflix-muted">
+            Set your Crew streaming services to see where to watch.
+          </p>
+        ) : (
+          <ProviderChips
+            availability={availability}
+            householdProviderIds={householdProviderIds}
+            onlyHousehold
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -129,7 +169,7 @@ export function DecisionMovieCard({
             </p>
           )}
 
-          <StreamingPlaceholder />
+          <MovieNightStreamingAvailability movie={movie} />
         </div>
       </div>
     </div>
@@ -181,7 +221,7 @@ export function MovieNightCelebration({
           )}
 
           <div className="mt-8 w-full">
-            <StreamingPlaceholder />
+            <MovieNightStreamingAvailability movie={movie} />
           </div>
 
           <button type="button" onClick={onHome} className="btn-primary mt-8 w-full">

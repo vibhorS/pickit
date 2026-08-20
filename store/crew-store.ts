@@ -54,6 +54,15 @@ export const useCrewStore = create<CrewStore>((set, get) => ({
       pendingInvite: snapshot.pendingInvite,
       activity: snapshot.activity,
     });
+    // Keep legacy local cache aligned with crew SoT for other screens.
+    // Do not wipe a non-empty local cache when the crew column is still empty
+    // (pre-migration / pre-first-save) so existing selections can be re-saved.
+    const { useCrewPreferencesStore } = require("@/store/crew-preferences-store") as typeof import("@/store/crew-preferences-store");
+    const crewServices = snapshot.crew.streamingServices ?? [];
+    const prefsStore = useCrewPreferencesStore.getState();
+    if (crewServices.length > 0) {
+      prefsStore.setStreamingProviderIds(snapshot.crew.id, crewServices);
+    }
   },
 
   setActivity: (activity) => set({ activity }),

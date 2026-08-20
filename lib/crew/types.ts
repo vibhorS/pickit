@@ -6,6 +6,8 @@ export type Crew = {
   id: string;
   name: string;
   avatarUrl: string | null;
+  /** TMDB watch-provider ids for the household (crew-level SoT). */
+  streamingServices: number[];
   createdBy: string;
   updatedBy: string;
   createdAt: string;

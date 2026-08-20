@@ -309,6 +309,20 @@ export const crewService = {
     return crew;
   },
 
+  async updateStreamingServices(
+    userId: string,
+    streamingServices: number[],
+  ): Promise<import("@/lib/crew/types").Crew> {
+    const snapshot = await this.getSnapshot(userId);
+    if (!snapshot) throw new Error("Join or create a Crew first.");
+    const isMember = snapshot.members.some((member) => member.userId === userId);
+    if (!isMember) throw new Error("Only Crew members can update streaming services.");
+    return crewRepo().updateStreamingServices(
+      snapshot.crew.id,
+      streamingServices,
+    );
+  },
+
   async recordActivity(input: {
     crewId: string;
     userId: string;
