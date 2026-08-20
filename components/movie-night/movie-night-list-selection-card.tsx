@@ -72,7 +72,7 @@ export function MovieNightListSelectionCard({
               {selected ? (
                 <>
                   <span aria-hidden="true"> · </span>
-                  ✓ Your pick is locked
+                  Your vibe is locked
                 </>
               ) : null}
             </p>

@@ -186,6 +186,46 @@ export function CloudDataProvider({ children }: { children: React.ReactNode }) {
     };
   }, [profile, queryClient]);
 
+  // App-wide crew presence heartbeat (updated_at as last_seen).
+  // Independent of Movie Night session — any authenticated screen keeps you active.
+  useEffect(() => {
+    if (!profile || !isSupabaseConfigured()) return;
+    let cancelled = false;
+    const userId = profile.id;
+
+    async function pulse() {
+      const crew = useCrewStore.getState().crew;
+      const members = useCrewStore.getState().members;
+      if (!crew) return;
+      const visible =
+        typeof document === "undefined" ||
+        document.visibilityState === "visible";
+      await crewService.setPresence(
+        userId,
+        visible ? "online" : "recently-active",
+        crew.id,
+      );
+      if (cancelled) return;
+      const presence = await getCloudRepositories().crew.listPresence(
+        members.map((member) => member.userId),
+      );
+      if (!cancelled) useCrewStore.getState().setPresence(presence);
+    }
+
+    void pulse();
+    const interval = window.setInterval(() => void pulse(), 20_000);
+    const onVisibility = () => {
+      void pulse();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [profile]);
+
   return <>{children}</>;
 }
 

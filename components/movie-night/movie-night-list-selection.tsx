@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Lock } from "lucide-react";
 import { MovieNightListSelectionCard } from "@/components/movie-night/movie-night-list-selection-card";
 import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -153,20 +154,35 @@ export function MovieNightListSelection({
           What&apos;s the vibe like tonight?
         </h1>
         <p className="mt-2 text-sm text-netflix-muted">
-          Choose a list for tonight. Their pick stays private.
+          Pick the mood for tonight. Their vibe stays private.
         </p>
-        {myChoice ? (
-          <AnimatePresence>
-            <motion.p
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-4 text-sm text-white"
+        <AnimatePresence mode="wait">
+          {myChoice ? (
+            <motion.div
+              key="locked"
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.28, ease: MOTION.ease }}
+              className="mt-5 inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-white"
             >
-              Your vibe is locked
-              {chosenName ? ` — ${chosenName}` : ""}. Waiting for everyone…
-            </motion.p>
-          </AnimatePresence>
-        ) : null}
+              <motion.span
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ type: "spring", stiffness: 420, damping: 22 }}
+                className="inline-flex size-7 items-center justify-center rounded-full bg-netflix-red/20 text-netflix-red"
+              >
+                <Lock className="size-3.5" aria-hidden="true" strokeWidth={2.25} />
+              </motion.span>
+              <span>
+                Your vibe is locked.
+                {chosenName ? (
+                  <span className="text-netflix-muted"> {chosenName}</span>
+                ) : null}
+              </span>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
         {error ? <p className="mt-3 text-sm text-rose-400">{error}</p> : null}
       </div>
 

@@ -13,6 +13,7 @@ import {
 import { MovieNightListSelection } from "@/components/movie-night/movie-night-list-selection";
 import { MovieNightWaitingRoom } from "@/components/movie-night/movie-night-waiting-room";
 import { SyncedMovieNightPlay } from "@/components/movie-night/synced-movie-night-play";
+import { CrewPresenceBar } from "@/components/crew/crew-presence-bar";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -333,37 +334,43 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   if (session?.state === "WAITING_FOR_CREW") {
     const invite = !isParticipant && session.hostUserId !== profile?.id;
     return (
-      <MovieNightWaitingRoom
-        mode={invite ? "invite" : "host"}
-        busy={joining}
-        error={liveError}
-        onJoin={invite ? () => void joinMovieNight() : undefined}
-        onCancel={
-          invite
-            ? undefined
-            : () => {
-                void movieNightLiveService
-                  .end(session.id)
-                  .finally(() => exitToLobby());
-              }
-        }
-      />
+      <>
+        <CrewPresenceBar />
+        <MovieNightWaitingRoom
+          mode={invite ? "invite" : "host"}
+          busy={joining}
+          error={liveError}
+          onJoin={invite ? () => void joinMovieNight() : undefined}
+          onCancel={
+            invite
+              ? undefined
+              : () => {
+                  void movieNightLiveService
+                    .end(session.id)
+                    .finally(() => exitToLobby());
+                }
+          }
+        />
+      </>
     );
   }
 
   if (session?.state === "LIST_SELECTION" || holdListResolve) {
     if (!session) return null;
     return (
-      <MovieNightListSelection
-        session={session}
-        lists={listOptions}
-        onSessionChange={onLiveSessionChange}
-        onReadyForRounds={() => setHoldListResolve(false)}
-        onCancel={() => {
-          setHoldListResolve(false);
-          exitToLobby();
-        }}
-      />
+      <>
+        <CrewPresenceBar />
+        <MovieNightListSelection
+          session={session}
+          lists={listOptions}
+          onSessionChange={onLiveSessionChange}
+          onReadyForRounds={() => setHoldListResolve(false)}
+          onCancel={() => {
+            setHoldListResolve(false);
+            exitToLobby();
+          }}
+        />
+      </>
     );
   }
 
@@ -375,31 +382,38 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
       session.state === "COMPLETE")
   ) {
     return (
-      <SyncedMovieNightPlay
-        session={session}
-        catalogItems={catalogItems}
-        vibeLabel={tonightVibeLabel}
-        onSessionChange={onLiveSessionChange}
-        onExit={exitToLobby}
-      />
+      <>
+        <CrewPresenceBar />
+        <SyncedMovieNightPlay
+          session={session}
+          catalogItems={catalogItems}
+          vibeLabel={tonightVibeLabel}
+          onSessionChange={onLiveSessionChange}
+          onExit={exitToLobby}
+        />
+      </>
     );
   }
 
   if (resolvedCards.length === 0) {
     return (
-      <FadeIn className="mx-auto w-full max-w-lg">
-        <EmptyState
-          icon={<Layers className="size-7" strokeWidth={1.5} />}
-          title="No lists yet"
-          description="Add a few movies to a list first, then start Movie Night."
-          actionHref={{ label: "Go to Lists", href: "/collections" }}
-        />
-      </FadeIn>
+      <>
+        <CrewPresenceBar />
+        <FadeIn className="mx-auto w-full max-w-lg">
+          <EmptyState
+            icon={<Layers className="size-7" strokeWidth={1.5} />}
+            title="No lists yet"
+            description="Add a few movies to a list first, then start Movie Night."
+            actionHref={{ label: "Go to Lists", href: "/collections" }}
+          />
+        </FadeIn>
+      </>
     );
   }
 
   return (
     <FadeIn className="mx-auto w-full max-w-4xl">
+      <CrewPresenceBar />
       <div className="mb-8">
         <Link
           href="/"
