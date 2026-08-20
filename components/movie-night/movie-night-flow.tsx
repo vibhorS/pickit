@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { Layers } from "lucide-react";
 import {
@@ -11,72 +10,43 @@ import {
   useRef,
   useState,
 } from "react";
-import { CollectionPickerCard } from "@/components/movie-night/collection-picker-card";
-import { LineupGenerator } from "@/components/movie-night/lineup-generator";
-import { ReadinessSheet } from "@/components/movie-night/readiness-sheet";
+import { MovieNightListSelection } from "@/components/movie-night/movie-night-list-selection";
+import { MovieNightWaitingRoom } from "@/components/movie-night/movie-night-waiting-room";
 import { SyncedMovieNightPlay } from "@/components/movie-night/synced-movie-night-play";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
-import { useWatchProviders } from "@/hooks/use-watch-providers";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
-import { buildMovieNightQueue } from "@/lib/movie-night/build-queue";
 import { movieNightLiveService } from "@/lib/movie-night/live/service";
 import type { MovieNightLiveSession } from "@/lib/movie-night/live/types";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import type { MovieNightCollectionCard } from "@/lib/movie-night-types";
 import { analytics } from "@/lib/observability/analytics";
-import { expandCrewProviderIds } from "@/lib/streaming/provider-catalog";
 import type { CollectionMovie } from "@/lib/services/movie-service";
-import type { Collection } from "@/lib/types";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuthStore } from "@/store/auth-store";
 import { useCollaborationStore } from "@/store/collaboration-store";
-import {
-  getTonightQueue,
-  type CollectionStats,
-  useCollectionStatsList,
-} from "@/store/collection-stats-selector";
-import {
-  selectCrewStreamingProviderIds,
-  useCrewPreferencesStore,
-} from "@/store/crew-preferences-store";
+import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import { useCrewStore } from "@/store/crew-store";
 import {
   EMPTY_CREATED_COLLECTIONS,
   useLocalCollectionStore,
 } from "@/store/local-collection-store";
-import { useVoteStore } from "@/store/vote-store";
 
 type MovieNightFlowProps = {
   cards: MovieNightCollectionCard[];
 };
 
-type PendingCollection = {
-  collection: Collection;
-  stats: CollectionStats;
-  streamingBlocked?: boolean;
-};
-
-type Step =
-  | { kind: "picker" }
-  | { kind: "generating"; collection: Collection; queue: CollectionMovie[] }
-  | {
-      kind: "live";
-      collection: Collection;
-      catalogItems: CollectionMovie[];
-      session: MovieNightLiveSession;
-    };
-
 export function MovieNightFlow({ cards }: MovieNightFlowProps) {
-  const router = useRouter();
   const profile = useAuthStore((state) => state.profile);
   const [hasHydrated, setHasHydrated] = useState(false);
-  const [step, setStep] = useState<Step>({ kind: "picker" });
-  const [pending, setPending] = useState<PendingCollection | null>(null);
+  const [session, setSession] = useState<MovieNightLiveSession | null>(null);
+  const [isParticipant, setIsParticipant] = useState(false);
+  const [holdListResolve, setHoldListResolve] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
-  const restoredLive = useRef(false);
-  const movieNightStartedAt = useRef(0);
-  const liveSessionRef = useRef<MovieNightLiveSession | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const restoredRef = useRef(false);
 
   const createdCollections = useLocalCollectionStore(
     (state) => state.createdCollections,
@@ -108,66 +78,17 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   );
 
   const crew = useCrewStore((state) => state.crew);
+  const members = useCrewStore((state) => state.members);
   const crewId = crew?.id;
-  const crewCountry = useCrewPreferencesStore((state) =>
-    crewId ? state.byCrewId[crewId]?.country : undefined,
-  );
-  const selectedProviderIds = useCrewPreferencesStore((state) =>
-    selectCrewStreamingProviderIds(state, crewId),
-  );
-  const crewStreamingProviderIds = useMemo(
-    () => expandCrewProviderIds(selectedProviderIds),
-    [selectedProviderIds],
-  );
-
-  const mutualFingerprint = useMemo(
-    () =>
-      allStats
-        .map((stats) =>
-          stats.mutualMatchMovies.map((movie) => movie.id).join(","),
-        )
-        .join("|"),
-    [allStats],
-  );
-
-  const mutualTitleKey = useMemo(() => {
-    const ids: string[] = [];
-    for (const collectionId of collectionIds) {
-      for (const entry of getTonightQueue(collectionId)) {
-        ids.push(
-          `${entry.movie.mediaType === "tv" ? "tv" : "movie"}:${entry.movie.id}`,
-        );
-      }
-    }
-    return [...new Set(ids)].sort().join("|");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collectionIds, mutualFingerprint]);
-
-  const mutualWatchRefs = useMemo(() => {
-    if (!mutualTitleKey) return [];
-    return mutualTitleKey.split("|").map((token) => {
-      const [mediaType, id] = token.split(":");
-      return {
-        id,
-        mediaType: mediaType === "tv" ? ("tv" as const) : ("movie" as const),
-      };
-    });
-  }, [mutualTitleKey]);
-
-  const { byId: watchById, region: watchRegion } = useWatchProviders(
-    mutualWatchRefs,
-    { regionContext: { crewCountry } },
-  );
+  const crewMemberCount = members.length;
 
   useEffect(() => {
     analytics.track("movie_night_opened", { collectionCount: cards.length });
-    movieNightStartedAt.current = Date.now();
   }, [cards.length]);
 
   useEffect(() => {
     const finish = () => {
       if (
-        !useVoteStore.persist.hasHydrated() ||
         !useLocalCollectionStore.persist.hasHydrated() ||
         !useCollaborationStore.persist.hasHydrated()
       ) {
@@ -175,19 +96,16 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
       }
       queueMicrotask(() => setHasHydrated(true));
     };
-    const unsubVotes = useVoteStore.persist.onFinishHydration(finish);
     const unsubLocal = useLocalCollectionStore.persist.onFinishHydration(finish);
     const unsubCollaboration =
       useCollaborationStore.persist.onFinishHydration(finish);
     if (
-      useVoteStore.persist.hasHydrated() &&
       useLocalCollectionStore.persist.hasHydrated() &&
       useCollaborationStore.persist.hasHydrated()
     ) {
       finish();
     }
     return () => {
-      unsubVotes();
       unsubLocal();
       unsubCollaboration();
     };
@@ -209,6 +127,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
         return { collection, items, movieCount: items.length };
       })
       .filter((card) => {
+        if (card.movieCount <= 0) return false;
         const collectionMemberships = memberships.filter(
           (membership) => membership.collectionId === card.collection.id,
         );
@@ -228,88 +147,73 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     statsById,
   ]);
 
-  const cardReadiness = useMemo(() => {
-    return resolvedCards
-      .map((card) => {
-        const stats = statsById.get(card.collection.id);
-        if (!stats) return null;
-        const queue = buildMovieNightQueue({
-          collectionId: card.collection.id,
-          availabilityById: watchById,
-          crewStreamingProviderIds,
-          region: watchRegion,
-        });
-        return {
-          collectionId: card.collection.id,
-          stats,
-          queue,
-          mutualCount: stats.mutualMatches,
-        };
-      })
-      .filter((entry): entry is NonNullable<typeof entry> => entry != null);
-  }, [
-    crewStreamingProviderIds,
-    resolvedCards,
-    statsById,
-    watchById,
-    watchRegion,
-  ]);
+  const listOptions = useMemo(
+    () =>
+      resolvedCards.map((card) => ({
+        collection: card.collection,
+        movieCount: card.movieCount,
+        posterUrls: card.items
+          .map((item) => item.movie.posterUrl)
+          .filter((url): url is string => Boolean(url)),
+      })),
+    [resolvedCards],
+  );
 
-  // Restore active synchronized session for this crew.
+  const catalogItems = useMemo(() => {
+    const byId = new Map<string, CollectionMovie>();
+    for (const card of resolvedCards) {
+      for (const item of card.items) {
+        byId.set(item.movie.id, item);
+      }
+    }
+    return [...byId.values()];
+  }, [resolvedCards]);
+
+  const applySession = useCallback((next: MovieNightLiveSession | null) => {
+    setSession(next);
+  }, []);
+
+  const onLiveSessionChange = useCallback((next: MovieNightLiveSession) => {
+    setSession((prev) => {
+      if (!prev) return next;
+      if (
+        prev.state === "LIST_SELECTION" &&
+        next.state === "MOVIE_ROUND"
+      ) {
+        setHoldListResolve(true);
+      }
+      const prevUpdated = Date.parse(prev.updatedAt);
+      const nextUpdated = Date.parse(next.updatedAt);
+      if (
+        prev.id === next.id &&
+        !Number.isNaN(prevUpdated) &&
+        !Number.isNaN(nextUpdated) &&
+        prevUpdated > nextUpdated
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
+
+  // Restore active session (read-only).
   useEffect(() => {
     if (!hasHydrated || !isSupabaseConfigured() || !crewId || !profile) {
       return;
     }
-    if (restoredLive.current) return;
-    restoredLive.current = true;
+    if (restoredRef.current) return;
+    restoredRef.current = true;
     let cancelled = false;
     void (async () => {
       try {
         const active = await movieNightLiveService.getActive(crewId);
         if (cancelled || !active) return;
-
-        const card = resolvedCards.find(
-          (entry) => entry.collection.id === active.listId,
+        const participant = await movieNightLiveService.amParticipant(
+          active.id,
         );
-        const catalogItems =
-          statsById.get(active.listId)?.items ?? card?.items ?? [];
-
-        setStep((prev) => {
-          if (prev.kind === "live") {
-            const current = prev.session;
-            const currentUpdated = Date.parse(current.updatedAt);
-            const incomingUpdated = Date.parse(active.updatedAt);
-            // Newest session wins; never clobber a newer in-progress start.
-            if (
-              current.id === active.id ||
-              (!Number.isNaN(currentUpdated) &&
-                !Number.isNaN(incomingUpdated) &&
-                currentUpdated > incomingUpdated)
-            ) {
-              return prev;
-            }
-            // Never replace a populated live step with a bare restore while
-            // the same newer local session is already showing.
-            if (
-              currentUpdated >= incomingUpdated &&
-              prev.catalogItems.length > 0
-            ) {
-              return prev;
-            }
-          }
-          liveSessionRef.current = active;
-          return {
-            kind: "live",
-            collection: card?.collection ?? {
-              id: active.listId,
-              name: "Movie Night",
-              emoji: "🍿",
-              items: [],
-            },
-            catalogItems,
-            session: active,
-          };
-        });
+        if (cancelled) return;
+        setIsParticipant(participant);
+        applySession(active);
       } catch (err) {
         if (!cancelled) {
           setLiveError(
@@ -323,138 +227,84 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     return () => {
       cancelled = true;
     };
-  }, [crewId, hasHydrated, profile, resolvedCards, statsById]);
+  }, [applySession, crewId, hasHydrated, profile]);
 
-  const startLiveSession = useCallback(
-    async (collection: Collection, queue: CollectionMovie[]) => {
-      if (!crewId) {
-        setLiveError("Join a Crew before starting Movie Night.");
-        setStep({ kind: "picker" });
+  // Subscribe + read-only refresh while waiting / selecting.
+  useEffect(() => {
+    if (!session) return undefined;
+    if (
+      session.state !== "WAITING_FOR_CREW" &&
+      session.state !== "LIST_SELECTION"
+    ) {
+      return undefined;
+    }
+    const unsub = movieNightLiveService.subscribe(
+      session.id,
+      onLiveSessionChange,
+    );
+    const timer = window.setInterval(() => {
+      void movieNightLiveService.refresh(session.id).then((next) => {
+        if (next) onLiveSessionChange(next);
+      });
+    }, 2500);
+    return () => {
+      unsub();
+      window.clearInterval(timer);
+    };
+  }, [onLiveSessionChange, session]);
+
+  async function startMovieNight() {
+    if (!crewId || starting) return;
+    setStarting(true);
+    setLiveError(null);
+    try {
+      const existing = await movieNightLiveService.getActive(crewId);
+      if (existing) {
+        const participant = await movieNightLiveService.amParticipant(
+          existing.id,
+        );
+        setIsParticipant(participant);
+        applySession(existing);
         return;
       }
-      setLiveError(null);
-      try {
-        // Prefer the crew's waiting/live session so the second device joins
-        // instead of cancelling the host's lobby.
-        const existing = await movieNightLiveService.getActive(crewId);
-        const session =
-          existing ??
-          (await movieNightLiveService.start({
-            crewId,
-            listId: collection.id,
-            movieIds: queue.map((item) => item.movie.id),
-          }));
-        const catalogItems =
-          statsById.get(session.listId)?.items ??
-          statsById.get(collection.id)?.items ??
-          resolvedCards.find((card) => card.collection.id === session.listId)
-            ?.items ??
-          resolvedCards.find((card) => card.collection.id === collection.id)
-            ?.items ??
-          queue;
-        const liveCollection =
-          resolvedCards.find((card) => card.collection.id === session.listId)
-            ?.collection ?? collection;
-        liveSessionRef.current = session;
-        setStep((prev) => {
-          if (prev.kind === "live") {
-            const prevUpdated = Date.parse(prev.session.updatedAt);
-            const nextUpdated = Date.parse(session.updatedAt);
-            if (
-              prev.session.id !== session.id &&
-              !Number.isNaN(prevUpdated) &&
-              !Number.isNaN(nextUpdated) &&
-              prevUpdated > nextUpdated
-            ) {
-              return prev;
-            }
-          }
-          return {
-            kind: "live",
-            collection: liveCollection,
-            catalogItems,
-            session,
-          };
-        });
-        if (!existing) {
-          analytics.track("movie_night_started", {
-            collectionId: collection.id,
-            queueSize: queue.length,
-            mode: "synced",
-          });
-        }
-      } catch (err) {
-        setLiveError(
-          err instanceof Error
-            ? err.message
-            : "Could not start Movie Night. Apply the live sessions migration in Supabase.",
-        );
-        setStep({ kind: "picker" });
-      }
-    },
-    [crewId, resolvedCards, statsById],
-  );
-
-  function generateLineup(collection: Collection, queue: CollectionMovie[]) {
-    setPending(null);
-    setStep({ kind: "generating", collection, queue });
-  }
-
-  function handleSelectCollection(card: (typeof resolvedCards)[number]) {
-    const info = cardReadiness.find(
-      (entry) => entry.collectionId === card.collection.id,
-    );
-    if (!info) return;
-
-    if (info.stats.readinessState !== "ready") {
-      setPending({ collection: card.collection, stats: info.stats });
-      return;
+      const next = await movieNightLiveService.start(crewId);
+      setIsParticipant(true);
+      applySession(next);
+      analytics.track("movie_night_started", { mode: "synced" });
+    } catch (err) {
+      setLiveError(
+        err instanceof Error
+          ? err.message
+          : "Could not start Movie Night. Apply the redesign migration in Supabase.",
+      );
+    } finally {
+      setStarting(false);
     }
-    if (info.queue.length === 0) {
-      setPending({
-        collection: card.collection,
-        stats: info.stats,
-        streamingBlocked: true,
-      });
-      return;
+  }
+
+  async function joinMovieNight() {
+    if (!session || joining) return;
+    setJoining(true);
+    setLiveError(null);
+    try {
+      const next = await movieNightLiveService.join(session.id);
+      setIsParticipant(true);
+      onLiveSessionChange(next);
+    } catch (err) {
+      setLiveError(
+        err instanceof Error ? err.message : "Could not join Movie Night.",
+      );
+    } finally {
+      setJoining(false);
     }
-    generateLineup(card.collection, info.queue);
   }
 
-  const onLiveSessionChange = useCallback((session: MovieNightLiveSession) => {
-    liveSessionRef.current = session;
-    setStep((prev) => {
-      if (prev.kind !== "live") return prev;
-      const prevUpdated = Date.parse(prev.session.updatedAt);
-      const nextUpdated = Date.parse(session.updatedAt);
-      if (
-        prev.session.id === session.id &&
-        !Number.isNaN(prevUpdated) &&
-        !Number.isNaN(nextUpdated) &&
-        prevUpdated > nextUpdated
-      ) {
-        return prev;
-      }
-      return { ...prev, session };
-    });
-  }, []);
-
-  const startLineupRef = useRef<{
-    collection: Collection;
-    queue: CollectionMovie[];
-  } | null>(null);
-  if (step.kind === "generating") {
-    startLineupRef.current = {
-      collection: step.collection,
-      queue: step.queue,
-    };
+  function exitToLobby() {
+    applySession(null);
+    setIsParticipant(false);
+    setLiveError(null);
+    restoredRef.current = false;
   }
-
-  const handleLineupComplete = useCallback(() => {
-    const pending = startLineupRef.current;
-    if (!pending) return;
-    void startLiveSession(pending.collection, pending.queue);
-  }, [startLiveSession]);
 
   if (!hasHydrated) {
     return (
@@ -464,28 +314,56 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     );
   }
 
-  if (step.kind === "generating") {
+  if (session?.state === "WAITING_FOR_CREW") {
+    const invite = !isParticipant && session.hostUserId !== profile?.id;
     return (
-      <LineupGenerator
-        collection={step.collection}
-        queue={step.queue}
-        onComplete={handleLineupComplete}
+      <MovieNightWaitingRoom
+        mode={invite ? "invite" : "host"}
+        busy={joining}
+        error={liveError}
+        onJoin={invite ? () => void joinMovieNight() : undefined}
+        onCancel={
+          invite
+            ? undefined
+            : () => {
+                void movieNightLiveService
+                  .end(session.id)
+                  .finally(() => exitToLobby());
+              }
+        }
       />
     );
   }
 
-  if (step.kind === "live") {
+  if (session?.state === "LIST_SELECTION" || holdListResolve) {
+    if (!session) return null;
+    return (
+      <MovieNightListSelection
+        session={session}
+        lists={listOptions}
+        onSessionChange={onLiveSessionChange}
+        onReadyForRounds={() => setHoldListResolve(false)}
+        onCancel={() => {
+          setHoldListResolve(false);
+          exitToLobby();
+        }}
+      />
+    );
+  }
+
+  if (
+    session &&
+    (session.state === "MOVIE_ROUND" ||
+      session.state === "ROULETTE" ||
+      session.state === "WINNER" ||
+      session.state === "COMPLETE")
+  ) {
     return (
       <SyncedMovieNightPlay
-        session={step.session}
-        catalogItems={step.catalogItems}
+        session={session}
+        catalogItems={catalogItems}
         onSessionChange={onLiveSessionChange}
-        onExit={() => {
-          liveSessionRef.current = null;
-          restoredLive.current = false;
-          setStep({ kind: "picker" });
-          setLiveError(null);
-        }}
+        onExit={exitToLobby}
       />
     );
   }
@@ -504,86 +382,83 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   }
 
   return (
-    <>
-      <FadeIn className="mx-auto w-full max-w-4xl">
-        <div className="mb-8">
-          <Link
-            href="/"
-            prefetch
-            className="btn-ghost -ml-3 inline-flex items-center gap-2"
-          >
-            <span aria-hidden="true">←</span>
-            Home
-          </Link>
-        </div>
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Movie Night
-          </h1>
-          <p className="mt-2 text-sm text-netflix-muted">
-            One shared session. Private votes. A synchronized reveal.
-          </p>
-          {crew && selectedProviderIds.length === 0 ? (
-            <p className="mt-3 text-sm text-netflix-muted/80">
-              Tip: set your streaming services in{" "}
-              <Link
-                href="/crew"
-                className="text-white underline-offset-2 hover:underline"
-              >
-                Your Crew
-              </Link>{" "}
-              to keep Movie Night on platforms you actually have.
-            </p>
-          ) : null}
-          {liveError ? (
-            <p className="mt-3 text-sm text-rose-400">{liveError}</p>
-          ) : null}
-        </div>
-
-        <motion.div
-          variants={staggerContainer}
-          initial="initial"
-          animate="animate"
-          className="flex flex-col gap-4"
+    <FadeIn className="mx-auto w-full max-w-4xl">
+      <div className="mb-8">
+        <Link
+          href="/"
+          prefetch
+          className="btn-ghost -ml-3 inline-flex items-center gap-2"
         >
-          {resolvedCards.map((card) => {
-            const info = cardReadiness.find(
-              (entry) => entry.collectionId === card.collection.id,
-            );
-            if (!info) return null;
-            return (
-              <motion.div key={card.collection.id} variants={staggerItem}>
-                <CollectionPickerCard
-                  collection={card.collection}
-                  movieCount={card.movieCount}
-                  posterUrls={card.items
-                    .map((item) => item.movie.posterUrl)
-                    .filter((url): url is string => Boolean(url))}
-                  stats={info.stats}
-                  onSelect={() => handleSelectCollection(card)}
-                />
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </FadeIn>
+          <span aria-hidden="true">←</span>
+          Home
+        </Link>
+      </div>
 
-      <ReadinessSheet
-        open={pending != null}
-        stats={pending?.stats ?? null}
-        collectionName={pending?.collection.name ?? ""}
-        streamingBlocked={pending?.streamingBlocked ?? false}
-        onDismiss={() => setPending(null)}
-        onRate={() => {
-          if (!pending) return;
-          router.push(`/rate/${pending.collection.id}`);
-        }}
-        onConfigureStreaming={() => {
-          setPending(null);
-          router.push("/crew");
-        }}
-      />
-    </>
+      <div className="mb-10">
+        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          Movie Night
+        </h1>
+        <p className="mt-2 max-w-xl text-sm text-netflix-muted">
+          Wait for your crew, pick lists together, then Watch or Pass in sync.
+          Nobody browses alone.
+        </p>
+        {liveError ? (
+          <p className="mt-3 text-sm text-rose-400">{liveError}</p>
+        ) : null}
+      </div>
+
+      <div className="mb-10">
+        <Button
+          className="min-h-12 px-8"
+          disabled={starting || !crewId}
+          onClick={() => void startMovieNight()}
+        >
+          {starting ? "Starting…" : "Start Movie Night"}
+        </Button>
+        {!crewId ? (
+          <p className="mt-3 text-sm text-netflix-muted">
+            Join a Crew before starting Movie Night.
+          </p>
+        ) : crewMemberCount > 1 ? (
+          <p className="mt-3 text-sm text-netflix-muted">
+            Your crew will join before anyone chooses a list.
+          </p>
+        ) : (
+          <p className="mt-3 text-sm text-netflix-muted">
+            Solo crew can choose a list right away.
+          </p>
+        )}
+      </div>
+
+      <p className="mb-4 text-xs font-semibold uppercase tracking-[0.18em] text-netflix-muted">
+        Lists ready tonight
+      </p>
+      <motion.div
+        variants={staggerContainer}
+        initial="initial"
+        animate="animate"
+        className="flex flex-col gap-3"
+      >
+        {listOptions.map((entry) => (
+          <motion.div
+            key={entry.collection.id}
+            variants={staggerItem}
+            className="rounded-2xl border border-white/5 bg-netflix-surface/60 px-5 py-4"
+          >
+            <p className="text-lg font-semibold text-white">
+              <span aria-hidden="true" className="mr-2">
+                {entry.collection.emoji}
+              </span>
+              {entry.collection.name}
+            </p>
+            <p className="mt-1 text-sm text-netflix-muted">
+              {entry.movieCount === 1
+                ? "1 movie"
+                : `${entry.movieCount} movies`}
+            </p>
+          </motion.div>
+        ))}
+      </motion.div>
+    </FadeIn>
   );
 }

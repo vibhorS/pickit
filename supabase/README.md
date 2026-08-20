@@ -27,9 +27,10 @@ In the Supabase SQL editor, run in order:
 6. `supabase/migrations/20260806_movie_night_live_sessions.sql` (required for synchronized Movie Night)
 7. `supabase/migrations/20260806_movie_night_vote_privacy.sql` (required if #6 was applied before vote-privacy hardening)
 8. `supabase/migrations/20260806_movie_night_session_cleanup.sql` (required so finished sessions are never restored; adds `end_movie_night`)
-9. `supabase/migrations/20260807_movie_night_waiting_for_players.sql` (required for Waiting for crew → ROUND_ACTIVE gate)
+9. `supabase/migrations/20260807_movie_night_waiting_for_players.sql` (legacy waiting gate — superseded by #10)
+10. `supabase/migrations/20260821_movie_night_redesign.sql` (**required** — WAITING_FOR_CREW → LIST_SELECTION → MOVIE_ROUND redesign)
 
-Enable Realtime for: `lists`, `recommendations`, `ratings`, `crew_members`, `crew_activity`, `presence`, `movie_night_sessions` (votes/participants stay off Realtime).
+Enable Realtime for: `lists`, `recommendations`, `ratings`, `crew_members`, `crew_activity`, `presence`, `movie_night_sessions` (votes / participants / list_choices stay off Realtime).
 
 Movie Night protocol: `lib/movie-night/live/PROTOCOL.md`.
 

@@ -6,15 +6,11 @@ import type {
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 export const movieNightLiveService = {
-  async start(input: {
-    crewId: string;
-    listId: string;
-    movieIds: string[];
-  }): Promise<MovieNightLiveSession> {
+  async start(crewId: string): Promise<MovieNightLiveSession> {
     if (!isSupabaseConfigured()) {
       throw new Error("Cloud is required for live Movie Night.");
     }
-    return movieNightLiveRepository.start(input);
+    return movieNightLiveRepository.start(crewId);
   },
 
   async getActive(crewId: string): Promise<MovieNightLiveSession | null> {
@@ -25,6 +21,26 @@ export const movieNightLiveService = {
   async refresh(sessionId: string): Promise<MovieNightLiveSession | null> {
     if (!isSupabaseConfigured()) return null;
     return movieNightLiveRepository.getById(sessionId);
+  },
+
+  async join(sessionId: string): Promise<MovieNightLiveSession> {
+    if (!isSupabaseConfigured()) {
+      throw new Error("Cloud is required for live Movie Night.");
+    }
+    return movieNightLiveRepository.join(sessionId);
+  },
+
+  async submitListChoice(input: { sessionId: string; listId: string }) {
+    return movieNightLiveRepository.submitListChoice(input);
+  },
+
+  async myListChoice(sessionId: string) {
+    return movieNightLiveRepository.myListChoice(sessionId);
+  },
+
+  async amParticipant(sessionId: string) {
+    if (!isSupabaseConfigured()) return false;
+    return movieNightLiveRepository.amParticipant(sessionId);
   },
 
   async vote(input: {
@@ -46,14 +62,6 @@ export const movieNightLiveService = {
   async heartbeat(sessionId: string) {
     if (!isSupabaseConfigured()) return;
     await movieNightLiveRepository.heartbeat(sessionId);
-  },
-
-  /** Mark presence and begin ROUND_ACTIVE when the full crew has joined. */
-  async present(sessionId: string) {
-    if (!isSupabaseConfigured()) {
-      throw new Error("Cloud is required for live Movie Night.");
-    }
-    return movieNightLiveRepository.present(sessionId);
   },
 
   async end(sessionId: string) {

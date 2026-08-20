@@ -18,14 +18,14 @@ import type { Movie } from "@/lib/types";
 type SyncedMovieNightPlayProps = {
   session: MovieNightLiveSession;
   /** Catalog seed only — resolved movies come from session.activeMovieIds. */
-  catalogItems: CollectionMovie[];
+  catalogItems?: CollectionMovie[];
   onSessionChange: (session: MovieNightLiveSession) => void;
   onExit: () => void;
 };
 
 export function SyncedMovieNightPlay({
   session,
-  catalogItems,
+  catalogItems = [],
   onSessionChange,
   onExit,
 }: SyncedMovieNightPlayProps) {
@@ -107,24 +107,22 @@ export function SyncedMovieNightPlay({
     return movieNightLiveService.subscribe(session.id, onSessionChange);
   }, [onSessionChange, session.id]);
 
-  // While waiting for the crew, mark presence until the server opens ROUND_ACTIVE.
+  // Read-only refresh fallback while Realtime may lag.
   useEffect(() => {
-    if (session.state !== "WAITING_FOR_PLAYERS") return undefined;
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const next = await movieNightLiveService.present(session.id);
-        if (!cancelled) onSessionChange(next);
-      } catch {
-        // Keep waiting; Realtime may still deliver ROUND_ACTIVE.
-      }
-    };
-    void tick();
-    const timer = window.setInterval(() => void tick(), 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
+    if (
+      session.state !== "MOVIE_ROUND" &&
+      session.state !== "ROULETTE" &&
+      session.state !== "LIST_SELECTION" &&
+      session.state !== "WAITING_FOR_CREW"
+    ) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      void movieNightLiveService.refresh(session.id).then((next) => {
+        if (next) onSessionChange(next);
+      });
+    }, 4000);
+    return () => window.clearInterval(timer);
   }, [onSessionChange, session.id, session.state]);
 
   const clearLocalLiveState = useCallback(() => {
@@ -154,13 +152,6 @@ export function SyncedMovieNightPlay({
     [clearLocalLiveState, onExit, session.id, session.state],
   );
 
-  // Peer ended / server completed — leave live UI; do not re-mark complete.
-  useEffect(() => {
-    if (session.state === "COMPLETE") {
-      void finishExit(false);
-    }
-  }, [finishExit, session.state]);
-
   useEffect(() => {
     const key = `${session.lastOutcome ?? ""}:${session.lastOutcomeMovieId ?? ""}:${session.updatedAt}`;
     if (
@@ -181,7 +172,7 @@ export function SyncedMovieNightPlay({
   ]);
 
   useEffect(() => {
-    if (!session.currentMovieId || session.state !== "ROUND_ACTIVE") {
+    if (!session.currentMovieId || session.state !== "MOVIE_ROUND") {
       setMyVote(null);
       return;
     }
@@ -248,33 +239,7 @@ export function SyncedMovieNightPlay({
     .map((id) => byId.get(id)?.movie)
     .filter((movie): movie is Movie => Boolean(movie));
 
-  // Gate: do not open LiveRoundView until the server advances past waiting.
-  if (session.state === "WAITING_FOR_PLAYERS") {
-    return (
-      <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-5 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-netflix-red">
-          Movie Night
-        </p>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight text-white">
-          Waiting for crew…
-        </h1>
-        <p className="mt-3 text-sm text-netflix-muted">
-          Everyone joins the same session. Movie 1 starts when the crew is
-          connected.
-        </p>
-        <Button
-          variant="ghost"
-          className="mt-10"
-          onClick={() => void finishExit(true)}
-          disabled={ending}
-        >
-          Cancel
-        </Button>
-      </div>
-    );
-  }
-
-  if (hydrateState === "loading") {
+  if (hydrateState === "loading" && session.state === "MOVIE_ROUND") {
     return (
       <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-5 text-center">
         <p className="text-sm text-netflix-muted">Loading tonight&apos;s lineup…</p>
@@ -283,10 +248,11 @@ export function SyncedMovieNightPlay({
   }
 
   if (
-    hydrateState === "error" ||
-    (session.state === "ROUND_ACTIVE" &&
-      session.currentMovieId &&
-      !currentItem)
+    (hydrateState === "error" ||
+      (session.state === "MOVIE_ROUND" &&
+        session.currentMovieId &&
+        !currentItem)) &&
+    session.state === "MOVIE_ROUND"
   ) {
     return (
       <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-5 text-center">
@@ -303,7 +269,12 @@ export function SyncedMovieNightPlay({
         >
           Retry
         </Button>
-        <Button variant="ghost" className="mt-3" onClick={() => void finishExit(true)} disabled={ending}>
+        <Button
+          variant="ghost"
+          className="mt-3"
+          onClick={() => void finishExit(true)}
+          disabled={ending}
+        >
           Exit
         </Button>
       </div>
@@ -342,23 +313,32 @@ export function SyncedMovieNightPlay({
     );
   }
 
-  if (session.state === "NO_MATCH" || session.state === "COMPLETE") {
+  if (session.state === "COMPLETE") {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-5 text-center">
         <h1 className="text-3xl font-bold text-white">No matches tonight.</h1>
         <p className="mt-3 text-sm text-netflix-muted">
           Nobody landed on the same Watch. Start again when you&apos;re ready.
         </p>
-        <Button className="mt-8" onClick={() => void finishExit(true)} disabled={ending}>
+        <Button
+          className="mt-8"
+          onClick={() => void finishExit(false)}
+          disabled={ending}
+        >
           Start Again
         </Button>
       </div>
     );
   }
 
-  if (session.state === "ROUND_ACTIVE" && currentItem) {
+  if (session.state === "MOVIE_ROUND" && currentItem) {
+    const total = Math.max(session.activeMovieIds.length, 1);
+    const position = Math.min(session.currentMovieIndex + 1, total);
     return (
       <FadeIn className="pb-10">
+        <p className="mb-4 text-center text-xs font-medium uppercase tracking-[0.18em] text-netflix-muted">
+          Movie {position}
+        </p>
         {error ? (
           <p className="mb-4 text-center text-sm text-rose-400">{error}</p>
         ) : null}
@@ -377,7 +357,12 @@ export function SyncedMovieNightPlay({
   return (
     <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-5 text-center">
       <p className="text-sm text-netflix-muted">Syncing Movie Night…</p>
-      <Button variant="ghost" className="mt-6" onClick={() => void finishExit(true)} disabled={ending}>
+      <Button
+        variant="ghost"
+        className="mt-6"
+        onClick={() => void finishExit(true)}
+        disabled={ending}
+      >
         Exit
       </Button>
     </div>

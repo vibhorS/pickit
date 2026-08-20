@@ -19,16 +19,10 @@ function asRow(data: unknown): Record<string, unknown> | null {
 }
 
 export const movieNightLiveRepository = {
-  async start(input: {
-    crewId: string;
-    listId: string;
-    movieIds: string[];
-  }): Promise<MovieNightLiveSession> {
+  async start(crewId: string): Promise<MovieNightLiveSession> {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase.rpc("start_movie_night", {
-      p_crew_id: input.crewId,
-      p_list_id: input.listId,
-      p_movie_ids: input.movieIds,
+      p_crew_id: crewId,
     });
     if (error) throw new Error(error.message);
     const row = asRow(data);
@@ -59,6 +53,53 @@ export const movieNightLiveRepository = {
     if (error) throw new Error(error.message);
     const row = data?.[0] as Record<string, unknown> | undefined;
     return row ? mapMovieNightSessionRow(row) : null;
+  },
+
+  async join(sessionId: string): Promise<MovieNightLiveSession> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("join_movie_night", {
+      p_session_id: sessionId,
+    });
+    if (error) throw new Error(error.message);
+    const row = asRow(data);
+    if (!row) throw new Error("Could not join Movie Night.");
+    return mapMovieNightSessionRow(row);
+  },
+
+  async submitListChoice(input: {
+    sessionId: string;
+    listId: string;
+  }): Promise<MovieNightLiveSession> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc(
+      "submit_movie_night_list_choice",
+      {
+        p_session_id: input.sessionId,
+        p_list_id: input.listId,
+      },
+    );
+    if (error) throw new Error(error.message);
+    const row = asRow(data);
+    if (!row) throw new Error("Could not submit list choice.");
+    return mapMovieNightSessionRow(row);
+  },
+
+  async myListChoice(sessionId: string): Promise<string | null> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("my_movie_night_list_choice", {
+      p_session_id: sessionId,
+    });
+    if (error) throw new Error(error.message);
+    return typeof data === "string" && data.length > 0 ? data : null;
+  },
+
+  async amParticipant(sessionId: string): Promise<boolean> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("is_movie_night_participant", {
+      p_session_id: sessionId,
+    });
+    if (error) throw new Error(error.message);
+    return Boolean(data);
   },
 
   async submitVote(input: {
@@ -109,17 +150,6 @@ export const movieNightLiveRepository = {
     await supabase.rpc("heartbeat_movie_night", {
       p_session_id: sessionId,
     });
-  },
-
-  async present(sessionId: string): Promise<MovieNightLiveSession> {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("present_movie_night", {
-      p_session_id: sessionId,
-    });
-    if (error) throw new Error(error.message);
-    const row = asRow(data);
-    if (!row) throw new Error("Could not join Movie Night.");
-    return mapMovieNightSessionRow(row);
   },
 
   async end(sessionId: string): Promise<MovieNightLiveSession> {

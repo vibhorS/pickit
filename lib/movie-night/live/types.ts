@@ -4,32 +4,34 @@
  */
 
 export type MovieNightLiveState =
-  | "WAITING_FOR_PLAYERS"
-  | "ROUND_ACTIVE"
-  | "ROUND_RESOLVED"
-  | "NEXT_MOVIE"
+  | "WAITING_FOR_CREW"
+  | "LIST_SELECTION"
+  | "MOVIE_ROUND"
   | "ROULETTE"
   | "WINNER"
-  | "COMPLETE"
-  | "NO_MATCH";
+  | "COMPLETE";
 
-/** Playable in-progress states — completed/winner/no-match are never restored. */
+/** Playable / restorable in-progress states — COMPLETE is never restored. */
 export const MOVIE_NIGHT_ACTIVE_STATES: readonly MovieNightLiveState[] = [
-  "WAITING_FOR_PLAYERS",
-  "ROUND_ACTIVE",
-  "ROUND_RESOLVED",
-  "NEXT_MOVIE",
+  "WAITING_FOR_CREW",
+  "LIST_SELECTION",
+  "MOVIE_ROUND",
   "ROULETTE",
+  "WINNER",
 ] as const;
 
 export type MovieNightVoteValue = "watch" | "pass";
 
 export type MovieNightLastOutcome = "match" | "all_pass" | "maybe";
 
+export type MovieNightListResolution = "same" | "union";
+
 export type MovieNightLiveSession = {
   id: string;
   crewId: string;
-  listId: string;
+  listId: string | null;
+  selectedListIds: string[];
+  listResolution: MovieNightListResolution | null;
   hostUserId: string;
   state: MovieNightLiveState;
   currentMovieIndex: number;
@@ -60,7 +62,10 @@ export function mapMovieNightSessionRow(
   return {
     id: String(row.id),
     crewId: String(row.crew_id),
-    listId: String(row.list_id),
+    listId: (row.list_id as string | null) ?? null,
+    selectedListIds: (row.selected_list_ids as string[] | null) ?? [],
+    listResolution:
+      (row.list_resolution as MovieNightListResolution | null) ?? null,
     hostUserId: String(row.host_user_id),
     state: row.state as MovieNightLiveState,
     currentMovieIndex: Number(row.current_movie_index ?? 0),
