@@ -5,7 +5,6 @@ import { LiveRoundView } from "@/components/movie-night/live-round-view";
 import { LiveRouletteView } from "@/components/movie-night/live-roulette-view";
 import { WinnerScreen } from "@/components/movie-night/winner-screen";
 import { Button } from "@/components/ui/button";
-import { FadeIn } from "@/components/ui/fade-in";
 import {
   hydrateQueueFromSession,
   queueCoversSession,
@@ -336,28 +335,22 @@ export function SyncedMovieNightPlay({
 
   if (session.state === "MOVIE_ROUND" && currentItem) {
     return (
-      <FadeIn className="pb-10">
-        {vibeLabel ? (
-          <p className="mb-4 text-center text-xs font-medium tracking-[0.04em] text-netflix-muted">
-            Tonight&apos;s vibe · {vibeLabel}
-          </p>
-        ) : (
-          <p className="mb-4 text-center text-xs font-medium uppercase tracking-[0.18em] text-netflix-muted">
-            Movie Night
-          </p>
-        )}
+      <div className="flex h-full min-h-0 flex-col overflow-hidden pb-1 sm:pb-10">
         {error ? (
-          <p className="mb-4 text-center text-sm text-rose-400">{error}</p>
+          <p className="mb-2 shrink-0 text-center text-sm text-rose-400">
+            {error}
+          </p>
         ) : null}
         <LiveRoundView
           item={currentItem}
           hasVoted={Boolean(myVote)}
           busy={busy}
           flashOutcome={flashOutcome}
+          vibeLabel={vibeLabel}
           onWatch={() => void handleVote("watch")}
           onPass={() => void handleVote("pass")}
         />
-      </FadeIn>
+      </div>
     );
   }
 

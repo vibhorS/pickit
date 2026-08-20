@@ -325,17 +325,16 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
 
   if (!hasHydrated) {
     return (
-      <div className="mx-auto flex min-h-[40vh] max-w-lg items-center justify-center text-sm text-netflix-muted">
+      <div className="mx-auto flex min-h-[40vh] max-w-lg flex-1 items-center justify-center text-sm text-netflix-muted">
         Loading Movie Night…
       </div>
     );
   }
 
-  if (session?.state === "WAITING_FOR_CREW") {
-    const invite = !isParticipant && session.hostUserId !== profile?.id;
-    return (
-      <>
-        <CrewPresenceBar />
+  const body = (() => {
+    if (session?.state === "WAITING_FOR_CREW") {
+      const invite = !isParticipant && session.hostUserId !== profile?.id;
+      return (
         <MovieNightWaitingRoom
           mode={invite ? "invite" : "host"}
           busy={joining}
@@ -351,15 +350,12 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
                 }
           }
         />
-      </>
-    );
-  }
+      );
+    }
 
-  if (session?.state === "LIST_SELECTION" || holdListResolve) {
-    if (!session) return null;
-    return (
-      <>
-        <CrewPresenceBar />
+    if (session?.state === "LIST_SELECTION" || holdListResolve) {
+      if (!session) return null;
+      return (
         <MovieNightListSelection
           session={session}
           lists={listOptions}
@@ -370,20 +366,17 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
             exitToLobby();
           }}
         />
-      </>
-    );
-  }
+      );
+    }
 
-  if (
-    session &&
-    (session.state === "MOVIE_ROUND" ||
-      session.state === "ROULETTE" ||
-      session.state === "WINNER" ||
-      session.state === "COMPLETE")
-  ) {
-    return (
-      <>
-        <CrewPresenceBar />
+    if (
+      session &&
+      (session.state === "MOVIE_ROUND" ||
+        session.state === "ROULETTE" ||
+        session.state === "WINNER" ||
+        session.state === "COMPLETE")
+    ) {
+      return (
         <SyncedMovieNightPlay
           session={session}
           catalogItems={catalogItems}
@@ -391,14 +384,11 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
           onSessionChange={onLiveSessionChange}
           onExit={exitToLobby}
         />
-      </>
-    );
-  }
+      );
+    }
 
-  if (resolvedCards.length === 0) {
-    return (
-      <>
-        <CrewPresenceBar />
+    if (resolvedCards.length === 0) {
+      return (
         <FadeIn className="mx-auto w-full max-w-lg">
           <EmptyState
             icon={<Layers className="size-7" strokeWidth={1.5} />}
@@ -407,89 +397,106 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
             actionHref={{ label: "Go to Lists", href: "/collections" }}
           />
         </FadeIn>
-      </>
+      );
+    }
+
+    return (
+      <FadeIn className="mx-auto w-full max-w-4xl">
+        <div className="mb-8">
+          <Link
+            href="/"
+            prefetch
+            className="btn-ghost -ml-3 inline-flex items-center gap-2"
+          >
+            <span aria-hidden="true">←</span>
+            Home
+          </Link>
+        </div>
+
+        <div className="mb-10">
+          <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            Movie Night
+          </h1>
+          <p className="mt-2 max-w-xl text-sm text-netflix-muted">
+            Wait for your crew, pick lists together, then Watch or Pass in sync.
+            Nobody browses alone.
+          </p>
+          {liveError ? (
+            <p className="mt-3 text-sm text-rose-400">{liveError}</p>
+          ) : null}
+        </div>
+
+        <div className="mb-10">
+          <Button
+            className="min-h-12 px-8"
+            disabled={starting || !crewId}
+            onClick={() => void startMovieNight()}
+          >
+            {starting ? "Starting…" : "Start Movie Night"}
+          </Button>
+          {!crewId ? (
+            <p className="mt-3 text-sm text-netflix-muted">
+              Join a Crew before starting Movie Night.
+            </p>
+          ) : crewMemberCount > 1 ? (
+            <p className="mt-3 text-sm text-netflix-muted">
+              Your crew will join before anyone chooses a list.
+            </p>
+          ) : (
+            <p className="mt-3 text-sm text-netflix-muted">
+              Solo crew can choose a list right away.
+            </p>
+          )}
+        </div>
+
+        <p className="mb-4 text-xs font-semibold uppercase tracking-[0.18em] text-netflix-muted">
+          Lists ready tonight
+        </p>
+        <motion.div
+          variants={staggerContainer}
+          initial="initial"
+          animate="animate"
+          className="flex flex-col gap-3"
+        >
+          {listOptions.map((entry) => (
+            <motion.div
+              key={entry.collection.id}
+              variants={staggerItem}
+              className="rounded-2xl border border-white/5 bg-netflix-surface/60 px-5 py-4"
+            >
+              <p className="text-lg font-semibold text-white">
+                <span aria-hidden="true" className="mr-2">
+                  {entry.collection.emoji}
+                </span>
+                {entry.collection.name}
+              </p>
+              <p className="mt-1 text-sm text-netflix-muted">
+                {entry.movieCount === 1
+                  ? "1 movie"
+                  : `${entry.movieCount} movies`}
+              </p>
+            </motion.div>
+          ))}
+        </motion.div>
+      </FadeIn>
     );
-  }
+  })();
+
+  const lockViewport =
+    session?.state === "MOVIE_ROUND" ||
+    session?.state === "ROULETTE" ||
+    session?.state === "WINNER";
 
   return (
-    <FadeIn className="mx-auto w-full max-w-4xl">
-      <CrewPresenceBar />
-      <div className="mb-8">
-        <Link
-          href="/"
-          prefetch
-          className="btn-ghost -ml-3 inline-flex items-center gap-2"
-        >
-          <span aria-hidden="true">←</span>
-          Home
-        </Link>
-      </div>
-
-      <div className="mb-10">
-        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Movie Night
-        </h1>
-        <p className="mt-2 max-w-xl text-sm text-netflix-muted">
-          Wait for your crew, pick lists together, then Watch or Pass in sync.
-          Nobody browses alone.
-        </p>
-        {liveError ? (
-          <p className="mt-3 text-sm text-rose-400">{liveError}</p>
-        ) : null}
-      </div>
-
-      <div className="mb-10">
-        <Button
-          className="min-h-12 px-8"
-          disabled={starting || !crewId}
-          onClick={() => void startMovieNight()}
-        >
-          {starting ? "Starting…" : "Start Movie Night"}
-        </Button>
-        {!crewId ? (
-          <p className="mt-3 text-sm text-netflix-muted">
-            Join a Crew before starting Movie Night.
-          </p>
-        ) : crewMemberCount > 1 ? (
-          <p className="mt-3 text-sm text-netflix-muted">
-            Your crew will join before anyone chooses a list.
-          </p>
-        ) : (
-          <p className="mt-3 text-sm text-netflix-muted">
-            Solo crew can choose a list right away.
-          </p>
-        )}
-      </div>
-
-      <p className="mb-4 text-xs font-semibold uppercase tracking-[0.18em] text-netflix-muted">
-        Lists ready tonight
-      </p>
-      <motion.div
-        variants={staggerContainer}
-        initial="initial"
-        animate="animate"
-        className="flex flex-col gap-3"
+    <div className="flex min-h-0 flex-1 flex-col">
+      <CrewPresenceBar sticky />
+      <div
+        className={`min-h-0 flex-1 ${
+          lockViewport ? "overflow-hidden" : "overflow-y-auto overscroll-contain"
+        }`}
       >
-        {listOptions.map((entry) => (
-          <motion.div
-            key={entry.collection.id}
-            variants={staggerItem}
-            className="rounded-2xl border border-white/5 bg-netflix-surface/60 px-5 py-4"
-          >
-            <p className="text-lg font-semibold text-white">
-              <span aria-hidden="true" className="mr-2">
-                {entry.collection.emoji}
-              </span>
-              {entry.collection.name}
-            </p>
-            <p className="mt-1 text-sm text-netflix-muted">
-              {entry.movieCount === 1
-                ? "1 movie"
-                : `${entry.movieCount} movies`}
-            </p>
-          </motion.div>
-        ))}
-      </motion.div>
-    </FadeIn>
+        {body}
+      </div>
+    </div>
   );
 }

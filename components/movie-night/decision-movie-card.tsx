@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { motion } from "framer-motion";
+import { useMemo, useState } from "react";
+import { Star } from "lucide-react";
 import { RecommendationContext } from "@/components/recommendation/recommendation-context";
 import { ProviderChips } from "@/components/streaming/provider-chips";
 import { PosterImage } from "@/components/ui/poster-image";
@@ -21,6 +21,8 @@ type DecisionMovieCardProps = {
   metadata?: RecommendationMetadata;
   addedByUserId?: string;
   showOverview?: boolean;
+  /** Compact viewport-locked decision layout (mobile Movie Night). */
+  compact?: boolean;
 };
 
 function formatRuntime(minutes: number): string | null {
@@ -32,7 +34,13 @@ function formatRuntime(minutes: number): string | null {
   return `${hours}h ${mins}m`;
 }
 
-function MovieNightStreamingAvailability({ movie }: { movie: Movie }) {
+function MovieNightStreamingAvailability({
+  movie,
+  compact = false,
+}: {
+  movie: Movie;
+  compact?: boolean;
+}) {
   const crew = useCrewStore((state) => state.crew);
   const selectedIds = crew?.streamingServices ?? [];
   const householdProviderIds = useMemo(
@@ -53,11 +61,17 @@ function MovieNightStreamingAvailability({ movie }: { movie: Movie }) {
   const availability = get(movie.id);
 
   return (
-    <div className="rounded-xl bg-white/[0.04] px-4 py-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-netflix-muted/70">
+    <div
+      className={
+        compact
+          ? "rounded-lg bg-white/[0.04] px-3 py-2.5"
+          : "rounded-xl bg-white/[0.04] px-4 py-4"
+      }
+    >
+      <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-netflix-muted/75">
         Where to watch
       </p>
-      <div className="mt-2">
+      <div className="mt-1.5">
         {!availability && isRefreshing ? (
           <p className="text-sm text-netflix-muted">Checking availability…</p>
         ) : !availability ? (
@@ -80,24 +94,153 @@ function MovieNightStreamingAvailability({ movie }: { movie: Movie }) {
   );
 }
 
+function OverviewBlock({
+  overview,
+  compact,
+}: {
+  overview: string;
+  compact: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const text = overview || "No overview available.";
+
+  if (!compact) {
+    return (
+      <p className="text-sm leading-relaxed text-netflix-muted">{text}</p>
+    );
+  }
+
+  return (
+    <div className="min-h-0">
+      <div
+        className={
+          expanded
+            ? "max-h-[22vh] overflow-y-auto overscroll-contain touch-pan-y pr-1"
+            : ""
+        }
+      >
+        <p
+          className={`text-sm leading-snug text-netflix-muted ${
+            expanded ? "" : "line-clamp-3"
+          }`}
+        >
+          {text}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="mt-1 text-xs font-medium text-white/80 underline-offset-2 hover:underline"
+        onClick={(event) => {
+          event.stopPropagation();
+          setExpanded((value) => !value);
+        }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {expanded ? "Less ▴" : "More ▾"}
+      </button>
+    </div>
+  );
+}
+
 export function DecisionMovieCard({
   movie,
   source,
   metadata,
   addedByUserId,
   showOverview = false,
+  compact = false,
 }: DecisionMovieCardProps) {
-  const activeUserId = useCollaborationStore(
-    (state) => state.activeUserId,
-  );
+  const activeUserId = useCollaborationStore((state) => state.activeUserId);
   const addedByUser = useCollaborationStore((state) =>
     state.users.find((user) => user.id === addedByUserId),
   );
   const runtime = formatRuntime(movie.runtime);
+  const year = movie.year > 0 ? String(movie.year) : null;
+  const rating = movie.rating > 0 ? movie.rating.toFixed(1) : null;
+
+  if (compact) {
+    return (
+      <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
+        {movie.posterUrl ? (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-cover bg-center opacity-40"
+            style={{ backgroundImage: `url(${movie.posterUrl})` }}
+          />
+        ) : null}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-t from-netflix-surface via-netflix-surface/95 to-black/50"
+        />
+
+        <div className="relative flex min-h-0 flex-1 flex-col gap-2.5 px-4 pb-2 pt-3 sm:flex-row sm:items-end sm:gap-6 sm:px-6 sm:pt-6">
+          <div className="mx-auto w-[min(28vw,6.75rem)] shrink-0 overflow-hidden rounded-xl shadow-[var(--shadow-elevated)] sm:mx-0 sm:w-40 md:w-44">
+            <div className="aspect-[2/3]">
+              <PosterImage
+                src={movie.posterUrl}
+                alt={`${movie.title} poster`}
+                priority
+              />
+            </div>
+          </div>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
+            <div className="shrink-0">
+              <h2 className="text-xl font-bold tracking-tight text-white sm:text-3xl">
+                {movie.title}
+              </h2>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-netflix-muted">
+                {year ? <span>{year}</span> : null}
+                {year && rating ? (
+                  <span aria-hidden="true" className="text-white/30">
+                    ·
+                  </span>
+                ) : null}
+                {rating ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                    <Star
+                      aria-hidden="true"
+                      className="size-3.5 fill-current"
+                      strokeWidth={0}
+                    />
+                    {rating}
+                  </span>
+                ) : null}
+                {runtime ? (
+                  <>
+                    <span aria-hidden="true" className="text-white/30">
+                      ·
+                    </span>
+                    <span>{runtime}</span>
+                  </>
+                ) : null}
+              </p>
+              {movie.genres.length > 0 ? (
+                <p className="mt-1 line-clamp-1 text-xs text-netflix-muted/85 sm:text-sm">
+                  {movie.genres.join(" · ")}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="shrink-0">
+              <MovieNightStreamingAvailability movie={movie} compact />
+            </div>
+
+            {showOverview ? (
+              <div className="min-h-0 shrink">
+                <OverviewBlock overview={movie.overview} compact />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const meta = [
-    movie.year > 0 ? String(movie.year) : null,
+    year,
     runtime,
-    movie.rating > 0 ? `TMDb ${movie.rating.toFixed(1)}` : null,
+    rating ? `TMDb ${rating}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -132,9 +275,34 @@ export function DecisionMovieCard({
             <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
               {movie.title}
             </h2>
-            {meta && (
-              <p className="mt-2 text-sm text-netflix-muted">{meta}</p>
-            )}
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-netflix-muted">
+              {year ? <span>{year}</span> : null}
+              {year && rating ? (
+                <span aria-hidden="true" className="text-white/30">
+                  ·
+                </span>
+              ) : null}
+              {rating ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
+                  <Star
+                    aria-hidden="true"
+                    className="size-3.5 fill-current"
+                    strokeWidth={0}
+                  />
+                  {rating}
+                </span>
+              ) : meta ? (
+                <span>{meta}</span>
+              ) : null}
+              {runtime ? (
+                <>
+                  <span aria-hidden="true" className="text-white/30">
+                    ·
+                  </span>
+                  <span>{runtime}</span>
+                </>
+              ) : null}
+            </p>
           </div>
 
           {movie.genres.length > 0 && (
@@ -143,14 +311,10 @@ export function DecisionMovieCard({
             </p>
           )}
 
+          <MovieNightStreamingAvailability movie={movie} />
+
           {showOverview && (
-            <motion.p
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              className="text-sm leading-relaxed text-netflix-muted"
-            >
-              {movie.overview || "No overview available."}
-            </motion.p>
+            <OverviewBlock overview={movie.overview} compact={false} />
           )}
 
           {source && (
@@ -168,8 +332,6 @@ export function DecisionMovieCard({
                 : addedByUser?.name ?? "a member"}
             </p>
           )}
-
-          <MovieNightStreamingAvailability movie={movie} />
         </div>
       </div>
     </div>

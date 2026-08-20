@@ -19,6 +19,9 @@ type SwipeableVoteShellProps = {
   disabled?: boolean;
   likeLabel?: string;
   passLabel?: string;
+  className?: string;
+  bodyClassName?: string;
+  footerClassName?: string;
 };
 
 export function SwipeableVoteShell({
@@ -28,6 +31,9 @@ export function SwipeableVoteShell({
   disabled = false,
   likeLabel = "I'd Watch",
   passLabel = "Not for Me",
+  className = "",
+  bodyClassName = "",
+  footerClassName = "",
 }: SwipeableVoteShellProps) {
   const [locked, setLocked] = useState(false);
   const x = useMotionValue(0);
@@ -82,8 +88,9 @@ export function SwipeableVoteShell({
       drag={dragEnabled ? "x" : false}
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.82}
+      dragDirectionLock
       onDragEnd={handleDragEnd}
-      className="relative mx-auto w-full touch-pan-y rounded-2xl bg-netflix-surface shadow-[var(--shadow-card)] will-change-transform"
+      className={`relative mx-auto flex w-full touch-pan-x flex-col overflow-hidden rounded-2xl bg-netflix-surface shadow-[var(--shadow-card)] will-change-transform ${className}`}
     >
       <motion.div
         aria-hidden="true"
@@ -111,8 +118,14 @@ export function SwipeableVoteShell({
         {passLabel}
       </motion.span>
 
-      <div className="relative z-0">{children}</div>
-      <div className="relative z-20">{footer(commit)}</div>
+      <div className={`relative z-0 min-h-0 flex-1 overflow-hidden ${bodyClassName}`}>
+        {children}
+      </div>
+      <div
+        className={`relative z-20 shrink-0 border-t border-white/[0.06] bg-netflix-surface/95 backdrop-blur-sm ${footerClassName}`}
+      >
+        {footer(commit)}
+      </div>
     </motion.div>
   );
 }

@@ -20,7 +20,7 @@ export default function MovieNightPage() {
       });
 
   return (
-    <PageShell top wide>
+    <PageShell top wide fillViewport>
       <MovieNightFlow cards={cards} />
     </PageShell>
   );
