@@ -11,7 +11,9 @@ import {
   useState,
 } from "react";
 import { MovieNightListSelection } from "@/components/movie-night/movie-night-list-selection";
+import { MovieNightResumePrompt } from "@/components/movie-night/movie-night-resume-prompt";
 import { MovieNightWaitingRoom } from "@/components/movie-night/movie-night-waiting-room";
+import { MovieNightWhoIsWatching } from "@/components/movie-night/movie-night-who-is-watching";
 import { SyncedMovieNightPlay } from "@/components/movie-night/synced-movie-night-play";
 import { CrewPresenceBar } from "@/components/crew/crew-presence-bar";
 import { Button } from "@/components/ui/button";
@@ -42,6 +44,8 @@ type MovieNightFlowProps = {
   cards: MovieNightCollectionCard[];
 };
 
+type LobbyGate = "idle" | "resume" | "who";
+
 export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   const profile = useAuthStore((state) => state.profile);
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -51,6 +55,14 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [joining, setJoining] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [lobbyGate, setLobbyGate] = useState<LobbyGate>("idle");
+  const [pendingActive, setPendingActive] =
+    useState<MovieNightLiveSession | null>(null);
+  const [selectedWatcherIds, setSelectedWatcherIds] = useState<string[]>([]);
+  const [joinedParticipantIds, setJoinedParticipantIds] = useState<string[]>(
+    [],
+  );
   const restoredRef = useRef(false);
 
   const createdCollections = useLocalCollectionStore(
@@ -86,6 +98,18 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   const members = useCrewStore((state) => state.members);
   const crewId = crew?.id;
   const crewMemberCount = members.length;
+  const profileId = profile?.id;
+
+  const memberOptions = useMemo(
+    () =>
+      members.map((member) => ({
+        userId: member.userId,
+        displayName:
+          member.profile?.displayName?.trim() ||
+          (member.userId === profileId ? "You" : "Crewmate"),
+      })),
+    [members, profileId],
+  );
 
   useEffect(() => {
     analytics.track("movie_night_opened", { collectionCount: cards.length });
@@ -193,10 +217,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   const onLiveSessionChange = useCallback((next: MovieNightLiveSession) => {
     setSession((prev) => {
       if (!prev) return next;
-      if (
-        prev.state === "LIST_SELECTION" &&
-        next.state === "MOVIE_ROUND"
-      ) {
+      if (prev.state === "LIST_SELECTION" && next.state === "MOVIE_ROUND") {
         setHoldListResolve(true);
       }
       const prevUpdated = Date.parse(prev.updatedAt);
@@ -213,7 +234,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     });
   }, []);
 
-  // Restore active session (read-only).
+  // Restore active session for refresh / reconnect (not for Start CTA).
   useEffect(() => {
     if (!hasHydrated || !isSupabaseConfigured() || !crewId || !profile) {
       return;
@@ -270,29 +291,163 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     };
   }, [onLiveSessionChange, session]);
 
-  async function startMovieNight() {
+  // Poll who has joined Movie Night (not app presence).
+  useEffect(() => {
+    if (!session || session.state !== "WAITING_FOR_CREW") {
+      setJoinedParticipantIds([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const pull = () => {
+      void movieNightLiveService
+        .listParticipantIds(session.id)
+        .then((ids) => {
+          if (!cancelled) setJoinedParticipantIds(ids);
+        })
+        .catch(() => {
+          /* keep last known */
+        });
+    };
+    pull();
+    const timer = window.setInterval(pull, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [session]);
+
+  const waitingParticipants = useMemo(() => {
+    if (!session) return [];
+    const expected =
+      session.expectedParticipantIds.length > 0
+        ? session.expectedParticipantIds
+        : members.map((m) => m.userId);
+    const joined = new Set(joinedParticipantIds);
+    return expected.map((userId) => {
+      const member = memberOptions.find((m) => m.userId === userId);
+      return {
+        userId,
+        displayName: member?.displayName ?? "Crewmate",
+        joined: joined.has(userId),
+      };
+    });
+  }, [joinedParticipantIds, memberOptions, members, session]);
+
+  function resetLobbyGate() {
+    setLobbyGate("idle");
+    setPendingActive(null);
+    setLiveError(null);
+  }
+
+  function beginWhoIsWatching() {
+    const defaults =
+      profileId != null
+        ? members.map((m) => m.userId).includes(profileId)
+          ? [profileId]
+          : []
+        : [];
+    // 2-person crews: both selected by default for a fast start.
+    if (crewMemberCount === 2) {
+      setSelectedWatcherIds(members.map((m) => m.userId));
+    } else {
+      setSelectedWatcherIds(defaults);
+    }
+    setLobbyGate("who");
+  }
+
+  async function createNight(expectedIds: string[]) {
+    if (!crewId) return;
+    const next = await movieNightLiveService.start(crewId, expectedIds);
+    setIsParticipant(true);
+    resetLobbyGate();
+    applySession(next);
+    analytics.track("movie_night_started", { mode: "synced" });
+  }
+
+  async function onStartClicked() {
     if (!crewId || starting) return;
     setStarting(true);
     setLiveError(null);
     try {
       const existing = await movieNightLiveService.getActive(crewId);
       if (existing) {
-        const participant = await movieNightLiveService.amParticipant(
-          existing.id,
-        );
-        setIsParticipant(participant);
-        applySession(existing);
+        setPendingActive(existing);
+        setLobbyGate("resume");
         return;
       }
-      const next = await movieNightLiveService.start(crewId);
-      setIsParticipant(true);
-      applySession(next);
-      analytics.track("movie_night_started", { mode: "synced" });
+      if (crewMemberCount >= 3) {
+        beginWhoIsWatching();
+        return;
+      }
+      // Solo or 2-person: start with the full crew roster.
+      await createNight(members.map((m) => m.userId));
     } catch (err) {
       setLiveError(
         err instanceof Error
           ? err.message
-          : "Could not start Movie Night. Apply the redesign migration in Supabase.",
+          : "Could not start Movie Night.",
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function resumeExisting() {
+    if (!pendingActive || starting) return;
+    setStarting(true);
+    setLiveError(null);
+    try {
+      const participant = await movieNightLiveService.amParticipant(
+        pendingActive.id,
+      );
+      setIsParticipant(participant);
+      resetLobbyGate();
+      applySession(pendingActive);
+      analytics.track("movie_night_resumed", { mode: "synced" });
+    } catch (err) {
+      setLiveError(
+        err instanceof Error ? err.message : "Could not resume Movie Night.",
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function startFresh() {
+    if (!pendingActive || starting) return;
+    setStarting(true);
+    setLiveError(null);
+    try {
+      // End via lifecycle — do not delete.
+      await movieNightLiveService.end(pendingActive.id);
+      setPendingActive(null);
+      if (crewMemberCount >= 3) {
+        beginWhoIsWatching();
+        return;
+      }
+      await createNight(members.map((m) => m.userId));
+    } catch (err) {
+      setLiveError(
+        err instanceof Error
+          ? err.message
+          : "Could not end the previous Movie Night.",
+      );
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function startFromWhoWatching() {
+    if (starting) return;
+    setStarting(true);
+    setLiveError(null);
+    try {
+      await createNight(selectedWatcherIds);
+    } catch (err) {
+      setLiveError(
+        err instanceof Error
+          ? err.message
+          : "Could not start Movie Night. Apply the latest Movie Night migration in Supabase.",
       );
     } finally {
       setStarting(false);
@@ -320,7 +475,18 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
     applySession(null);
     setIsParticipant(false);
     setLiveError(null);
+    setHoldListResolve(false);
+    resetLobbyGate();
     restoredRef.current = false;
+  }
+
+  function toggleWatcher(userId: string) {
+    if (userId === profileId) return;
+    setSelectedWatcherIds((prev) =>
+      prev.includes(userId)
+        ? prev.filter((id) => id !== userId)
+        : [...prev, userId],
+    );
   }
 
   if (!hasHydrated) {
@@ -332,21 +498,53 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
   }
 
   const body = (() => {
+    if (lobbyGate === "resume" && pendingActive) {
+      return (
+        <MovieNightResumePrompt
+          busy={starting}
+          onResume={() => void resumeExisting()}
+          onStartFresh={() => void startFresh()}
+          onCancel={resetLobbyGate}
+        />
+      );
+    }
+
+    if (lobbyGate === "who") {
+      return (
+        <MovieNightWhoIsWatching
+          members={memberOptions}
+          selectedIds={selectedWatcherIds}
+          currentUserId={profileId ?? ""}
+          busy={starting}
+          error={liveError}
+          onToggle={toggleWatcher}
+          onStart={() => void startFromWhoWatching()}
+          onCancel={resetLobbyGate}
+        />
+      );
+    }
+
     if (session?.state === "WAITING_FOR_CREW") {
       const invite = !isParticipant && session.hostUserId !== profile?.id;
       return (
         <MovieNightWaitingRoom
           mode={invite ? "invite" : "host"}
           busy={joining}
+          ending={ending}
           error={liveError}
+          participants={waitingParticipants}
           onJoin={invite ? () => void joinMovieNight() : undefined}
           onCancel={
             invite
               ? undefined
               : () => {
+                  setEnding(true);
                   void movieNightLiveService
                     .end(session.id)
-                    .finally(() => exitToLobby());
+                    .finally(() => {
+                      setEnding(false);
+                      exitToLobby();
+                    });
                 }
           }
         />
@@ -418,8 +616,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
             Movie Night
           </h1>
           <p className="mt-2 max-w-xl text-sm text-netflix-muted">
-            Wait for your crew, pick lists together, then Watch or Pass in sync.
-            Nobody browses alone.
+            Private choices. Shared outcome. Pick a vibe, then swipe together.
           </p>
           {liveError ? (
             <p className="mt-3 text-sm text-rose-400">{liveError}</p>
@@ -430,7 +627,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
           <Button
             className="min-h-12 px-8"
             disabled={starting || !crewId}
-            onClick={() => void startMovieNight()}
+            onClick={() => void onStartClicked()}
           >
             {starting ? "Starting…" : "Start Movie Night"}
           </Button>
@@ -438,13 +635,17 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
             <p className="mt-3 text-sm text-netflix-muted">
               Join a Crew before starting Movie Night.
             </p>
+          ) : crewMemberCount >= 3 ? (
+            <p className="mt-3 text-sm text-netflix-muted">
+              You&apos;ll choose who&apos;s watching tonight.
+            </p>
           ) : crewMemberCount > 1 ? (
             <p className="mt-3 text-sm text-netflix-muted">
-              Your crew will join before anyone chooses a list.
+              Your crew joins before anyone chooses a vibe.
             </p>
           ) : (
             <p className="mt-3 text-sm text-netflix-muted">
-              Solo crew can choose a list right away.
+              Solo crew can choose a vibe right away.
             </p>
           )}
         </div>

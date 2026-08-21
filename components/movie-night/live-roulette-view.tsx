@@ -13,6 +13,7 @@ type LiveRouletteViewProps = {
   onComplete: () => void;
 };
 
+const INTRO_MS = 1600;
 const SPIN_MS = 4500;
 
 function seededIndex(seed: number, length: number): number {
@@ -27,6 +28,7 @@ export function LiveRouletteView({
   winnerId,
   onComplete,
 }: LiveRouletteViewProps) {
+  const [phase, setPhase] = useState<"intro" | "spin">("intro");
   const [tick, setTick] = useState(0);
   const winnerIndex = useMemo(() => {
     const fromId = movies.findIndex((movie) => movie.id === winnerId);
@@ -34,30 +36,68 @@ export function LiveRouletteView({
     return seededIndex(seed, movies.length);
   }, [movies, seed, winnerId]);
 
-  const elapsed = Date.now() - new Date(startedAt).getTime();
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPhase("spin"), INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const spinStartedAt = useMemo(() => {
+    const base = new Date(startedAt).getTime();
+    return Number.isNaN(base) ? Date.now() : base + INTRO_MS;
+  }, [startedAt]);
+
+  const elapsed = Date.now() - spinStartedAt;
   const remaining = Math.max(0, SPIN_MS - elapsed);
 
   useEffect(() => {
+    if (phase !== "spin") return undefined;
     const timer = window.setTimeout(() => onComplete(), remaining);
     return () => window.clearTimeout(timer);
-  }, [onComplete, remaining]);
+  }, [onComplete, phase, remaining]);
 
   useEffect(() => {
+    if (phase !== "spin") return undefined;
     const interval = window.setInterval(() => setTick((n) => n + 1), 120);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [phase]);
+
+  if (phase === "intro") {
+    return (
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-lg flex-col items-center justify-center px-5 text-center">
+        <motion.p
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-2xl font-semibold tracking-tight text-white"
+        >
+          We couldn&apos;t agree.
+        </motion.p>
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.35 }}
+          className="mt-3 text-sm text-netflix-muted"
+        >
+          Let&apos;s leave it to fate.
+        </motion.p>
+      </div>
+    );
+  }
 
   const progress = Math.min(1, (SPIN_MS - remaining + tick * 0) / SPIN_MS);
   const flashIndex =
     progress >= 1
       ? winnerIndex
-      : seededIndex(seed + Math.floor((Date.now() - new Date(startedAt).getTime()) / 90), movies.length);
+      : seededIndex(
+          seed +
+            Math.floor((Date.now() - spinStartedAt) / 90),
+          movies.length,
+        );
   const current = movies[flashIndex] ?? movies[winnerIndex];
 
   return (
     <div className="mx-auto flex min-h-[60vh] w-full max-w-lg flex-col items-center justify-center px-5 text-center">
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-netflix-muted">
-        Final Roulette
+        Roulette
       </p>
       <motion.div
         key={current?.id ?? "empty"}

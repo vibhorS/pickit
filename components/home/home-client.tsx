@@ -15,11 +15,13 @@ import { useAuthStore } from "@/store/auth-store";
 import { useLocalCollectionStore } from "@/store/local-collection-store";
 import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCollectionStatsList } from "@/store/collection-stats-selector";
+import { useCrewStore } from "@/store/crew-store";
 
 export function HomeClient() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const profile = useAuthStore((state) => state.profile);
+  const crew = useCrewStore((state) => state.crew);
   const [enteringPickMode, setEnteringPickMode] = useState(false);
   const seedCollections = isSupabaseConfigured()
     ? []
@@ -121,18 +123,25 @@ export function HomeClient() {
             What should we watch tonight?
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-netflix-muted">
-            Pick faster, scroll less.
+            Private decisions. Shared outcome.
           </p>
 
           <button
             type="button"
             onClick={enterPickMode}
             disabled={enteringPickMode}
-            className="btn-primary mt-8 inline-flex min-h-14 w-full items-center justify-center gap-2 px-7 text-base shadow-[var(--shadow-elevated)]"
+            className="btn-primary mt-8 inline-flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-7 py-3 text-base shadow-[var(--shadow-elevated)]"
           >
-            <Popcorn className="size-5" aria-hidden="true" />
-            Pick Tonight&apos;s Movie
-            <ArrowRight className="size-4" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+              <Popcorn className="size-5" aria-hidden="true" />
+              PickIt
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </span>
+            {crew?.name ? (
+              <span className="text-[0.7rem] font-medium tracking-wide text-white/70">
+                {crew.name}
+              </span>
+            ) : null}
           </button>
 
           <div className="mt-4">

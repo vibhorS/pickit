@@ -1,102 +1,130 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
-import { RecommendationContext } from "@/components/recommendation/recommendation-context";
+import { useEffect, useMemo, useState } from "react";
+import { ProviderChips } from "@/components/streaming/provider-chips";
 import { PosterImage } from "@/components/ui/poster-image";
 import { FadeIn } from "@/components/ui/fade-in";
-import type {
-  Movie,
-  RecommendationMetadata,
-  RecommendationSource,
-} from "@/lib/types";
-import { useCollaborationStore } from "@/store/collaboration-store";
-
-function formatRuntime(minutes: number): string | null {
-  if (!minutes || minutes <= 0) return null;
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (hours === 0) return `${mins}m`;
-  if (mins === 0) return `${hours}h`;
-  return `${hours}h ${mins}m`;
-}
+import { useWatchProviders } from "@/hooks/use-watch-providers";
+import {
+  displayProviderName,
+  expandCrewProviderIds,
+  STREAMING_PROVIDER_CATALOG,
+} from "@/lib/streaming/provider-catalog";
+import type { Movie } from "@/lib/types";
+import { useCrewStore } from "@/store/crew-store";
 
 type WinnerScreenProps = {
   movie: Movie;
-  source?: RecommendationSource;
-  metadata?: RecommendationMetadata;
-  addedByUserId?: string;
   onPickAgain: () => void;
-  headline?: string;
-  primaryLabel?: string;
+  /** When true, skip the shared-match beat (roulette already revealed). */
+  fromRoulette?: boolean;
   exitLabel?: string;
 };
 
 export function WinnerScreen({
   movie,
-  source,
-  metadata,
-  addedByUserId,
   onPickAgain,
-  headline = "Tonight's Winner",
-  primaryLabel = "Watch Trailer",
-  exitLabel = "Pick Again",
+  fromRoulette = false,
+  exitLabel = "Done for tonight",
 }: WinnerScreenProps) {
-  const [notice, setNotice] = useState<string | null>(null);
-  const runtime = formatRuntime(movie.runtime);
-  const activeUserId = useCollaborationStore(
-    (state) => state.activeUserId,
+  const [phase, setPhase] = useState<"match" | "tonight">(
+    fromRoulette ? "tonight" : "match",
   );
-  const addedByUser = useCollaborationStore((state) =>
-    state.users.find((user) => user.id === addedByUserId),
+  const crew = useCrewStore((state) => state.crew);
+  const selectedIds = crew?.streamingServices ?? [];
+  const householdProviderIds = useMemo(
+    () => expandCrewProviderIds(selectedIds),
+    [selectedIds],
   );
-  const meta = [
-    movie.year > 0 ? String(movie.year) : null,
-    runtime,
-    movie.genres.slice(0, 2).join(" · "),
-    movie.rating > 0 ? `TMDb ${movie.rating.toFixed(1)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const refs = useMemo(
+    () => [
+      {
+        id: movie.id,
+        mediaType:
+          movie.mediaType === "tv" ? ("tv" as const) : ("movie" as const),
+      },
+    ],
+    [movie.id, movie.mediaType],
+  );
+  const { get, isRefreshing } = useWatchProviders(refs);
+  const availability = get(movie.id);
 
-  function showPlaceholder(message: string) {
-    setNotice(message);
-    window.setTimeout(() => setNotice(null), 2400);
+  const primaryService = useMemo(() => {
+    if (!availability || selectedIds.length === 0) return null;
+    const owned = new Set(householdProviderIds);
+    const hit = availability.providers.find((p) => owned.has(p.providerId));
+    if (!hit) return null;
+    return {
+      id: hit.providerId,
+      name: displayProviderName(hit.providerId, hit.name),
+    };
+  }, [availability, householdProviderIds, selectedIds.length]);
+
+  const catalogName = primaryService
+    ? STREAMING_PROVIDER_CATALOG.find((p) => p.id === primaryService.id)
+        ?.shortName ?? primaryService.name
+    : null;
+
+  useEffect(() => {
+    if (fromRoulette || phase !== "match") return undefined;
+    const timer = window.setTimeout(() => setPhase("tonight"), 2200);
+    return () => window.clearTimeout(timer);
+  }, [fromRoulette, phase]);
+
+  if (phase === "match") {
+    return (
+      <div className="mx-auto flex min-h-[70vh] w-full max-w-lg flex-col items-center justify-center px-5 text-center">
+        <motion.p
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="text-xs font-semibold uppercase tracking-[0.28em] text-netflix-red"
+        >
+          It&apos;s a Match
+        </motion.p>
+        <motion.div
+          initial={{ opacity: 0, scale: 0.92 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.15, duration: 0.45 }}
+          className="mt-8 aspect-[2/3] w-44 overflow-hidden rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.65)] sm:w-52"
+        >
+          <PosterImage
+            src={movie.posterUrl}
+            alt={`${movie.title} poster`}
+            priority
+          />
+        </motion.div>
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.45 }}
+          className="mt-8 text-lg font-medium text-white"
+        >
+          You both picked this.
+        </motion.p>
+      </div>
+    );
   }
 
   return (
     <FadeIn className="relative mx-auto min-h-[72vh] w-full max-w-4xl overflow-hidden rounded-[2rem] bg-netflix-surface shadow-[var(--shadow-elevated)]">
-      {movie.posterUrl && (
+      {movie.posterUrl ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-50 blur-xl"
+          className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-45 blur-xl"
           style={{ backgroundImage: `url(${movie.posterUrl})` }}
         />
-      )}
+      ) : null}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-black/25"
+        className="absolute inset-0 bg-gradient-to-t from-black via-black/85 to-black/30"
       />
-
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 z-20">
-        {["🎉", "✨", "🍿", "⭐", "✨"].map((symbol, index) => (
-          <motion.span
-            key={`${symbol}-${index}`}
-            initial={{ opacity: 0, y: -20, x: `${index * 18 + 8}vw` }}
-            animate={{ opacity: [0, 1, 0], y: [0, 90, 170], rotate: 180 }}
-            transition={{ duration: 2.2, delay: index * 0.12 }}
-            className="absolute text-xl"
-          >
-            {symbol}
-          </motion.span>
-        ))}
-      </div>
 
       <div className="relative z-10 flex min-h-[72vh] flex-col items-center justify-end px-5 py-9 text-center sm:px-10 sm:py-12">
         <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.95 }}
+          initial={{ opacity: 0, y: 14, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.55, delay: 0.15 }}
+          transition={{ duration: 0.45 }}
           className="aspect-[2/3] w-44 overflow-hidden rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.65)] sm:w-52"
         >
           <PosterImage
@@ -107,82 +135,59 @@ export function WinnerScreen({
         </motion.div>
 
         <p className="mt-7 text-xs font-semibold uppercase tracking-[0.24em] text-netflix-red">
-          {headline}
+          Tonight&apos;s movie
         </p>
-        <h1 className="mt-2 text-4xl font-bold tracking-tight text-white sm:text-6xl">
+        <h1 className="mt-2 text-4xl font-bold tracking-tight text-white sm:text-5xl">
           {movie.title}
         </h1>
-        {meta && <p className="mt-3 text-sm text-white/65">{meta}</p>}
+        {movie.year > 0 ? (
+          <p className="mt-2 text-sm text-white/60">{movie.year}</p>
+        ) : null}
 
-        {source && (
-          <div className="mt-5 max-w-lg text-left">
-            <RecommendationContext
-              metadata={metadata}
-              source={source}
-              variant="movie-night"
-            />
-          </div>
-        )}
-        {addedByUserId && (
-          <p className="mt-3 text-xs text-white/55">
-            Added by{" "}
-            {addedByUserId === activeUserId
-              ? "you"
-              : addedByUser?.name ?? "a member"}
-          </p>
-        )}
-
-        <div className="mt-8 grid w-full max-w-md gap-3 sm:grid-cols-2">
-          {primaryLabel === "Watch Tonight" ? (
-            <>
-              <a
-                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} ${movie.year} official trailer`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-primary min-h-12 w-full sm:col-span-2"
-              >
-                ▶ {primaryLabel}
-              </a>
-              <button
-                type="button"
-                onClick={onPickAgain}
-                className="btn-ghost min-h-11 w-full sm:col-span-2"
-              >
-                {exitLabel}
-              </button>
-            </>
+        <div className="mt-6 w-full max-w-sm">
+          {!availability && isRefreshing ? (
+            <p className="text-sm text-netflix-muted">Checking where to watch…</p>
+          ) : catalogName ? (
+            <p className="text-base font-medium text-white">
+              Available on {catalogName}
+            </p>
           ) : (
-            <>
-              <a
-                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} ${movie.year} official trailer`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-primary min-h-12 w-full"
-              >
-                ▶ {primaryLabel}
-              </a>
-              <button
-                type="button"
-                onClick={() =>
-                  showPlaceholder("Streaming availability is coming soon.")
-                }
-                className="btn-secondary min-h-12 w-full"
-              >
-                📺 Where to Watch
-              </button>
-              <button
-                type="button"
-                onClick={onPickAgain}
-                className="btn-ghost min-h-11 w-full sm:col-span-2"
-              >
-                {exitLabel}
-              </button>
-            </>
+            <ProviderChips
+              availability={availability}
+              householdProviderIds={householdProviderIds}
+              onlyHousehold
+              className="items-center"
+            />
           )}
         </div>
 
-        <div aria-live="polite" className="mt-4 h-5 text-sm text-white/55">
-          {notice}
+        <div className="mt-8 grid w-full max-w-md gap-3">
+          {catalogName ? (
+            <a
+              href={`https://www.google.com/search?q=${encodeURIComponent(`${movie.title} ${movie.year} watch on ${catalogName}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-primary min-h-12 w-full"
+            >
+              Watch on {catalogName} →
+            </a>
+          ) : (
+            <a
+              href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${movie.title} ${movie.year} official trailer`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-primary min-h-12 w-full"
+            >
+              ▶ Watch trailer
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={onPickAgain}
+            className="btn-ghost min-h-11 w-full"
+          >
+            {exitLabel}
+          </button>
         </div>
       </div>
     </FadeIn>

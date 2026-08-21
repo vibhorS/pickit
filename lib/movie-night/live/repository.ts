@@ -19,11 +19,19 @@ function asRow(data: unknown): Record<string, unknown> | null {
 }
 
 export const movieNightLiveRepository = {
-  async start(crewId: string): Promise<MovieNightLiveSession> {
+  async start(
+    crewId: string,
+    expectedParticipantIds?: string[],
+  ): Promise<MovieNightLiveSession> {
     const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("start_movie_night", {
-      p_crew_id: crewId,
-    });
+    const payload: {
+      p_crew_id: string;
+      p_expected_participant_ids?: string[];
+    } = { p_crew_id: crewId };
+    if (expectedParticipantIds && expectedParticipantIds.length > 0) {
+      payload.p_expected_participant_ids = expectedParticipantIds;
+    }
+    const { data, error } = await supabase.rpc("start_movie_night", payload);
     if (error) throw new Error(error.message);
     const row = asRow(data);
     if (!row) throw new Error("Could not start Movie Night.");
@@ -131,6 +139,32 @@ export const movieNightLiveRepository = {
     if (error) throw new Error(error.message);
     if (data === "watch" || data === "pass") return data;
     return null;
+  },
+
+  async undoVote(input: {
+    sessionId: string;
+    movieId: string;
+  }): Promise<MovieNightLiveSession> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("undo_movie_night_vote", {
+      p_session_id: input.sessionId,
+      p_movie_id: input.movieId,
+    });
+    if (error) throw new Error(error.message);
+    const row = asRow(data);
+    if (!row) throw new Error("Could not undo vote.");
+    return mapMovieNightSessionRow(row);
+  },
+
+  async listParticipantIds(sessionId: string): Promise<string[]> {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc(
+      "list_movie_night_participant_ids",
+      { p_session_id: sessionId },
+    );
+    if (error) throw new Error(error.message);
+    if (!Array.isArray(data)) return [];
+    return data.map((id) => String(id));
   },
 
   async completeRoulette(sessionId: string): Promise<MovieNightLiveSession> {

@@ -38,6 +38,8 @@ export function SyncedMovieNightPlay({
   const [hydrateAttempt, setHydrateAttempt] = useState(0);
   const [myVote, setMyVote] = useState<"watch" | "pass" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [undoing, setUndoing] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flashOutcome, setFlashOutcome] = useState<
@@ -198,6 +200,7 @@ export function SyncedMovieNightPlay({
       setBusy(true);
       setError(null);
       setMyVote(vote);
+      setCanUndo(true);
       try {
         const next = await movieNightLiveService.vote({
           sessionId: session.id,
@@ -205,8 +208,16 @@ export function SyncedMovieNightPlay({
           vote,
         });
         onSessionChange(next);
+        // Round may already have resolved — hide undo if server advanced.
+        if (
+          next.state !== "MOVIE_ROUND" ||
+          next.currentMovieId !== session.currentMovieId
+        ) {
+          setCanUndo(false);
+        }
       } catch (err) {
         setMyVote(null);
+        setCanUndo(false);
         setError(err instanceof Error ? err.message : "Could not submit vote.");
       } finally {
         setBusy(false);
@@ -214,6 +225,47 @@ export function SyncedMovieNightPlay({
     },
     [busy, myVote, onSessionChange, session.currentMovieId, session.id],
   );
+
+  useEffect(() => {
+    if (!myVote || !canUndo) return undefined;
+    const timer = window.setTimeout(() => setCanUndo(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [canUndo, myVote, session.currentMovieId]);
+
+  useEffect(() => {
+    setCanUndo(false);
+  }, [session.currentMovieId]);
+
+  const handleUndo = useCallback(async () => {
+    if (!session.currentMovieId || !myVote || undoing || !canUndo) return;
+    setUndoing(true);
+    setError(null);
+    try {
+      const next = await movieNightLiveService.undoVote({
+        sessionId: session.id,
+        movieId: session.currentMovieId,
+      });
+      setMyVote(null);
+      setCanUndo(false);
+      onSessionChange(next);
+    } catch (err) {
+      setCanUndo(false);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not undo — the round may have already moved on.",
+      );
+    } finally {
+      setUndoing(false);
+    }
+  }, [
+    canUndo,
+    myVote,
+    onSessionChange,
+    session.currentMovieId,
+    session.id,
+    undoing,
+  ]);
 
   const handleRouletteComplete = useCallback(async () => {
     try {
@@ -288,13 +340,9 @@ export function SyncedMovieNightPlay({
     return (
       <WinnerScreen
         movie={winnerItem.movie}
-        source={winnerItem.source}
-        metadata={winnerItem.metadata}
-        addedByUserId={winnerItem.addedByUserId}
         onPickAgain={() => void finishExit(true)}
-        headline={fromRoulette ? "🎉 Tonight's Pick" : "✨ It's a Match ✨"}
-        primaryLabel="Watch Tonight"
-        exitLabel="End Session"
+        fromRoulette={fromRoulette}
+        exitLabel="Done for tonight"
       />
     );
   }
@@ -318,17 +366,24 @@ export function SyncedMovieNightPlay({
   if (session.state === "COMPLETE") {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-5 text-center">
-        <h1 className="text-3xl font-bold text-white">No matches tonight.</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-white">
+          No shared Watch tonight
+        </h1>
         <p className="mt-3 text-sm text-netflix-muted">
-          Nobody landed on the same Watch. Start again when you&apos;re ready.
+          That happens. Try another vibe, or start fresh when you&apos;re ready.
         </p>
-        <Button
-          className="mt-8"
-          onClick={() => void finishExit(false)}
-          disabled={ending}
-        >
-          Start Again
-        </Button>
+        <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
+          <Button onClick={() => void finishExit(false)} disabled={ending}>
+            Try another vibe
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => void finishExit(false)}
+            disabled={ending}
+          >
+            Start over
+          </Button>
+        </div>
       </div>
     );
   }
@@ -347,8 +402,12 @@ export function SyncedMovieNightPlay({
           busy={busy}
           flashOutcome={flashOutcome}
           vibeLabel={vibeLabel}
+          deckSize={session.activeMovieIds.length}
+          canUndo={canUndo && Boolean(myVote)}
+          undoing={undoing}
           onWatch={() => void handleVote("watch")}
           onPass={() => void handleVote("pass")}
+          onUndo={() => void handleUndo()}
         />
       </div>
     );

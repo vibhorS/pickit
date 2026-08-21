@@ -31,6 +31,8 @@ export type MovieNightLiveSession = {
   crewId: string;
   listId: string | null;
   selectedListIds: string[];
+  /** When set, only these crew members are expected to join this night. */
+  expectedParticipantIds: string[];
   listResolution: MovieNightListResolution | null;
   hostUserId: string;
   state: MovieNightLiveState;
@@ -64,6 +66,8 @@ export function mapMovieNightSessionRow(
     crewId: String(row.crew_id),
     listId: (row.list_id as string | null) ?? null,
     selectedListIds: (row.selected_list_ids as string[] | null) ?? [],
+    expectedParticipantIds:
+      (row.expected_participant_ids as string[] | null) ?? [],
     listResolution:
       (row.list_resolution as MovieNightListResolution | null) ?? null,
     hostUserId: String(row.host_user_id),

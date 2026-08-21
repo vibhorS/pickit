@@ -6,11 +6,14 @@ import type {
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 export const movieNightLiveService = {
-  async start(crewId: string): Promise<MovieNightLiveSession> {
+  async start(
+    crewId: string,
+    expectedParticipantIds?: string[],
+  ): Promise<MovieNightLiveSession> {
     if (!isSupabaseConfigured()) {
       throw new Error("Cloud is required for live Movie Night.");
     }
-    return movieNightLiveRepository.start(crewId);
+    return movieNightLiveRepository.start(crewId, expectedParticipantIds);
   },
 
   async getActive(crewId: string): Promise<MovieNightLiveSession | null> {
@@ -43,12 +46,24 @@ export const movieNightLiveService = {
     return movieNightLiveRepository.amParticipant(sessionId);
   },
 
+  async listParticipantIds(sessionId: string) {
+    if (!isSupabaseConfigured()) return [];
+    return movieNightLiveRepository.listParticipantIds(sessionId);
+  },
+
   async vote(input: {
     sessionId: string;
     movieId: string;
     vote: MovieNightVoteValue;
   }): Promise<MovieNightLiveSession> {
     return movieNightLiveRepository.submitVote(input);
+  },
+
+  async undoVote(input: {
+    sessionId: string;
+    movieId: string;
+  }): Promise<MovieNightLiveSession> {
+    return movieNightLiveRepository.undoVote(input);
   },
 
   async myVote(sessionId: string, movieId: string) {

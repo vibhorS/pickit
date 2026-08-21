@@ -116,6 +116,11 @@ export function MovieNightListSelection({
     return formatTonightVibeLabel(names);
   }, [lists, session.selectedListIds]);
 
+  const choosingCopy =
+    (session.expectedParticipantIds.length || 2) > 2
+      ? "Everyone's choosing."
+      : "You're both choosing.";
+
   if (resolving && session.state === "MOVIE_ROUND") {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center px-5 text-center">
@@ -174,11 +179,16 @@ export function MovieNightListSelection({
               >
                 <Lock className="size-3.5" aria-hidden="true" strokeWidth={2.25} />
               </motion.span>
-              <span>
-                Your vibe is locked.
-                {chosenName ? (
-                  <span className="text-netflix-muted"> {chosenName}</span>
-                ) : null}
+              <span className="flex flex-col items-start gap-0.5 text-left sm:flex-row sm:items-center sm:gap-2">
+                <span>
+                  Your vibe is locked.
+                  {chosenName ? (
+                    <span className="text-netflix-muted"> {chosenName}</span>
+                  ) : null}
+                </span>
+                <span className="text-xs font-normal text-netflix-muted sm:text-sm">
+                  {choosingCopy}
+                </span>
               </span>
             </motion.div>
           ) : null}
