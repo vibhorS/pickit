@@ -92,7 +92,21 @@ export function CollectionsClient({
         </div>
         <button
           type="button"
-          onClick={() => createCollection("New List")}
+          onClick={() => {
+            const kind = window.confirm(
+              "Create a Sneaker list?\n\nOK = Sneakers · Cancel = Movies",
+            );
+            if (kind) {
+              const created = createCollection({
+                name: "Sneakers I'm Considering",
+                emoji: "👟",
+                itemKind: "product",
+              });
+              router.push(`/collection/${created.id}`);
+              return;
+            }
+            createCollection("New List");
+          }}
           className="btn-ghost mt-1 inline-flex min-h-11 items-center gap-1.5 px-3 text-sm"
         >
           <Plus className="size-4" strokeWidth={2} aria-hidden="true" />

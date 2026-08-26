@@ -1,5 +1,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import {
+  defaultEmojiForKind,
+  type ItemKind,
+  type PickableItem,
+  type ProductAttrs,
+} from "@/lib/items/types";
 import { withSavedTimestamp } from "@/lib/recommendation-metadata";
 import { TMDB_SEARCH_SOURCE } from "@/lib/recommendation-source";
 import type { CollectionMovie } from "@/lib/services/movie-service";
@@ -14,6 +20,7 @@ import { useCrewStore } from "@/store/crew-store";
 
 /** Stable empty snapshot — never return a fresh [] from a Zustand selector. */
 export const EMPTY_LOCAL_ITEMS: CollectionMovie[] = [];
+export const EMPTY_PRODUCT_ITEMS: PickableItem[] = [];
 export const EMPTY_CAPTURES: CaptureEvent[] = [];
 export const EMPTY_CREATED_COLLECTIONS: Collection[] = [];
 export const EMPTY_REMOVED_MOVIE_IDS: string[] = [];
@@ -39,9 +46,17 @@ export type CaptureEvent = {
   capturedByUserId: string;
 };
 
+export type CreateCollectionInput = {
+  name: string;
+  emoji?: string;
+  itemKind?: ItemKind;
+};
+
 type LocalCollectionStore = {
   /** Movies added via TMDb search — keyed by collectionId. */
   byCollection: Record<string, CollectionMovie[]>;
+  /** Non-movie products on product lists — keyed by collectionId. */
+  byProductCollection: Record<string, PickableItem[]>;
   /** User-created collections (merged with seed collections in UI). */
   createdCollections: Collection[];
   collectionOverrides: Record<string, CollectionOverride>;
@@ -61,7 +76,20 @@ type LocalCollectionStore = {
     source?: RecommendationSource,
     metadata?: RecommendationMetadata,
   ) => { added: string[]; already: string[] };
-  createCollection: (name: string, emoji?: string) => Collection;
+  addProductToCollection: (
+    collectionId: string,
+    product: {
+      title: string;
+      productUrl: string;
+      imageUrl?: string;
+      brand?: string;
+      store?: string;
+    },
+  ) => Promise<{ ok: boolean; itemId?: string; error?: string }>;
+  createCollection: (
+    nameOrInput: string | CreateCollectionInput,
+    emoji?: string,
+  ) => Collection;
   renameCollection: (
     collectionId: string,
     name: string,
@@ -70,6 +98,7 @@ type LocalCollectionStore = {
   deleteCollection: (collectionId: string) => void;
   removeMovie: (collectionId: string, movieId: string) => void;
   getItems: (collectionId: string) => CollectionMovie[];
+  getProducts: (collectionId: string) => PickableItem[];
   getItem: (
     collectionId: string,
     movieId: string,
@@ -91,6 +120,7 @@ export function getLocalCollectionsPersistName(
 
 const EMPTY_MEMORY_STATE = {
   byCollection: {} as Record<string, CollectionMovie[]>,
+  byProductCollection: {} as Record<string, PickableItem[]>,
   createdCollections: EMPTY_CREATED_COLLECTIONS,
   collectionOverrides: EMPTY_COLLECTION_OVERRIDES,
   captures: EMPTY_CAPTURES,
@@ -125,6 +155,7 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
   persist(
     (set, get) => ({
       byCollection: {},
+      byProductCollection: {},
       createdCollections: EMPTY_CREATED_COLLECTIONS,
       collectionOverrides: EMPTY_COLLECTION_OVERRIDES,
       captures: EMPTY_CAPTURES,
@@ -399,17 +430,29 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
         return { added, already };
       },
 
-      createCollection: (name, emoji = "🎬") => {
-        const trimmed = name.trim();
+      createCollection: (nameOrInput, emojiArg) => {
+        const input: CreateCollectionInput =
+          typeof nameOrInput === "string"
+            ? { name: nameOrInput, emoji: emojiArg }
+            : nameOrInput;
+        const itemKind: ItemKind = input.itemKind ?? "movie";
+        const trimmed = input.name.trim();
         const collaboration = useCollaborationStore.getState();
         const now = new Date().toISOString();
         const ownerId = collaboration.activeUserId;
         const crewId = useCrewStore.getState().crew?.id ?? null;
+        const emoji =
+          (input.emoji?.trim() || defaultEmojiForKind(itemKind)).trim() ||
+          defaultEmojiForKind(itemKind);
         const collection: Collection = {
           id: newId("collection"),
-          name: trimmed || "Untitled",
-          emoji: emoji.trim() || "🎬",
-          description: "Created from Capture",
+          name: trimmed || (itemKind === "product" ? "Sneakers" : "Untitled"),
+          emoji,
+          description:
+            itemKind === "product"
+              ? "Sneakers I'm considering"
+              : "Created from Capture",
+          itemKind,
           items: [],
           ownerId,
           householdId: crewId,
@@ -451,13 +494,14 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
             occurredAt: now,
             actorUserId: ownerId,
             collectionId: collection.id,
-            payload: { name: collection.name },
+            payload: { name: collection.name, itemKind },
           });
         });
         void import("@/lib/observability/analytics").then(({ analytics }) => {
           analytics.track("collection_created", {
             collectionId: collection.id,
             crewId,
+            itemKind,
             source: "local_collection_store",
           });
         });
@@ -470,6 +514,7 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
             name: collection.name,
             emoji: collection.emoji,
             description: collection.description ?? null,
+            itemKind,
             archivedAt: null as string | null,
             createdBy: ownerId,
             updatedBy: ownerId,
@@ -485,38 +530,32 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
                 operation: "upsert",
                 payload: list,
               });
-              // Immediate upsert when online so recommendations can FK to this list.
               if (navigator.onLine) {
                 try {
                   const { getCloudRepositories } = await import(
                     "@/lib/repositories/cloud"
                   );
                   await getCloudRepositories().lists.upsert(list);
+                  if (crewId) {
+                    try {
+                      const { crewService } = await import(
+                        "@/lib/services/crew/crew-service"
+                      );
+                      await crewService.recordActivity({
+                        crewId,
+                        userId: ownerId,
+                        type: "list-created",
+                        listId: collection.id,
+                        summary: `New list created: ${collection.name}`,
+                      });
+                    } catch {
+                      // non-fatal
+                    }
+                  }
                 } catch (err) {
                   const message =
                     err instanceof Error ? err.message : "List upsert failed";
                   console.error("[save-pipeline] FAILED · create_collection", message);
-                  const { useAuthStore } = await import("@/store/auth-store");
-                  useAuthStore.getState().setCloudSyncMeta("error", 1);
-                  useAuthStore.setState({
-                    error: `Could not create collection in cloud: ${message}`,
-                  });
-                }
-              }
-              if (crewId) {
-                try {
-                  const { crewService } = await import(
-                    "@/lib/services/crew/crew-service"
-                  );
-                  await crewService.recordActivity({
-                    crewId,
-                    userId: ownerId,
-                    type: "list-created",
-                    listId: collection.id,
-                    summary: `New list created: ${collection.name}`,
-                  });
-                } catch {
-                  // Crew notification failure is non-fatal
                 }
               }
             },
@@ -524,6 +563,109 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
         });
 
         return collection;
+      },
+
+      addProductToCollection: async (collectionId, product) => {
+        const collaboration = useCollaborationStore.getState();
+        const ownerId = collaboration.activeUserId;
+        if (!collectionId || !product.productUrl.trim() || !product.title.trim()) {
+          return { ok: false, error: "Name and product URL are required." };
+        }
+        const collection = get().createdCollections.find(
+          (entry) => entry.id === collectionId,
+        );
+        if (collection && collection.itemKind && collection.itemKind !== "product") {
+          return { ok: false, error: "This list is not a sneaker list." };
+        }
+        if (!canEditCollection(collectionId)) {
+          collaboration.ensureOwner(collectionId);
+        }
+        const now = new Date().toISOString();
+        const entityId = newId("product");
+        const attrs: ProductAttrs = {
+          brand: product.brand?.trim() || undefined,
+          productName: product.title.trim(),
+          store: product.store?.trim() || undefined,
+        };
+        const item: PickableItem = {
+          id: entityId,
+          kind: "product",
+          title: product.title.trim(),
+          imageUrl: product.imageUrl?.trim() || "",
+          primaryUrl: product.productUrl.trim(),
+          attrs,
+          addedByUserId: ownerId,
+          addedAt: now,
+          metadata: { captureMethod: "url" },
+        };
+
+        set((state) => {
+          const existing = state.byProductCollection[collectionId] ?? [];
+          if (
+            existing.some(
+              (entry) =>
+                entry.primaryUrl === item.primaryUrl || entry.id === item.id,
+            )
+          ) {
+            return state;
+          }
+          return {
+            byProductCollection: {
+              ...state.byProductCollection,
+              [collectionId]: [item, ...existing],
+            },
+          };
+        });
+
+        try {
+          const { isSupabaseConfigured } = await import("@/lib/supabase/client");
+          if (!isSupabaseConfigured()) {
+            return { ok: true, itemId: entityId };
+          }
+          const { getCloudRepositories } = await import(
+            "@/lib/repositories/cloud"
+          );
+          const repos = getCloudRepositories();
+          await repos.entities.upsert({
+            id: entityId,
+            kind: "product",
+            title: item.title,
+            imageUrl: item.imageUrl,
+            primaryUrl: item.primaryUrl ?? null,
+            attrs: attrs as Record<string, unknown>,
+            createdBy: ownerId,
+            updatedBy: ownerId,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          });
+          await repos.listEntities.upsert({
+            listId: collectionId,
+            entityId,
+            metadata: item.metadata ?? {},
+            note: null,
+            addedByUserId: ownerId,
+            createdBy: ownerId,
+            updatedBy: ownerId,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          });
+          return { ok: true, itemId: entityId };
+        } catch (err) {
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Could not save sneaker. Apply the entities migration if needed.",
+          };
+        }
+      },
+
+      getProducts: (collectionId) => {
+        if (!collectionId) return EMPTY_PRODUCT_ITEMS;
+        return get().byProductCollection[collectionId] ?? EMPTY_PRODUCT_ITEMS;
       },
 
       renameCollection: (collectionId, name, emoji) => {
@@ -615,6 +757,7 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
       skipHydration: true,
       partialize: (state) => ({
         byCollection: state.byCollection,
+        byProductCollection: state.byProductCollection,
         createdCollections: state.createdCollections,
         collectionOverrides: state.collectionOverrides,
         captures: state.captures,
@@ -641,6 +784,7 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
         return {
           ...data,
           byCollection,
+          byProductCollection: data.byProductCollection ?? {},
           createdCollections:
             data.createdCollections ?? EMPTY_CREATED_COLLECTIONS,
           collectionOverrides:
@@ -661,6 +805,8 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
           ...current,
           ...data,
           byCollection: data.byCollection ?? current.byCollection,
+          byProductCollection:
+            data.byProductCollection ?? current.byProductCollection,
           createdCollections:
             data.createdCollections ?? current.createdCollections,
           collectionOverrides:

@@ -1,5 +1,10 @@
 import { createCrewRepository } from "@/lib/repositories/cloud/crew-repository";
 import {
+  createEntityRepository,
+  createListEntityRepository,
+} from "@/lib/repositories/cloud/entity-repository";
+import { isItemKind } from "@/lib/items/types";
+import {
   getSupabaseBrowserClient,
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
@@ -54,6 +59,7 @@ function mapList(row: {
   name: string;
   emoji: string;
   description: string | null;
+  item_kind?: string | null;
   archived_at: string | null;
   created_by: string;
   updated_by: string;
@@ -68,6 +74,7 @@ function mapList(row: {
     name: row.name,
     emoji: row.emoji,
     description: row.description,
+    itemKind: isItemKind(row.item_kind) ? row.item_kind : "movie",
     archivedAt: row.archived_at,
     createdBy: row.created_by,
     updatedBy: row.updated_by,
@@ -781,6 +788,7 @@ function createListRepository(): ListRepository {
           name: list.name,
           emoji: list.emoji,
           description: list.description ?? null,
+          item_kind: list.itemKind ?? "movie",
           archived_at: list.archivedAt ?? null,
           created_by: list.createdBy,
           updated_by: list.updatedBy,
@@ -1098,6 +1106,8 @@ export function getCloudRepositories(): CloudRepositories {
       ratings: createRatingRepository(),
       preferences: createPreferencesRepository(),
       migrations: createMigrationRepository(),
+      entities: createEntityRepository(),
+      listEntities: createListEntityRepository(),
       crew: createCrewRepository(),
     };
   }

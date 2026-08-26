@@ -89,7 +89,7 @@ export type ListSharedEvent = DomainEventBase<
 
 export type ListCreatedEvent = DomainEventBase<
   "list.created",
-  { name: string }
+  { name: string; itemKind?: import("@/lib/items/types").ItemKind }
 >;
 
 export type ListArchivedEvent = DomainEventBase<"list.archived", Record<string, never>>;

@@ -61,6 +61,10 @@ export function CollectionDetailClient({
   }, []);
 
   const addLocalMovie = useLocalCollectionStore((state) => state.addMovie);
+  const products = useLocalCollectionStore((state) =>
+    state.getProducts(collection.id),
+  );
+  const isProductList = (collection.itemKind ?? "movie") === "product";
   const createCollection = useLocalCollectionStore(
     (state) => state.createCollection,
   );
@@ -307,6 +311,78 @@ export function CollectionDetailClient({
   }
 
   const emptyCopy = emptyFilterCopy();
+
+  if (isProductList) {
+    return (
+      <FadeIn className="mx-auto w-full max-w-5xl pb-24">
+        <p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-netflix-red">
+          Sneaker list
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          <span className="mr-2" aria-hidden="true">
+            {collection.emoji}
+          </span>
+          {collection.name}
+        </h1>
+        <p className="mt-2 text-sm text-netflix-muted">
+          {products.length === 1
+            ? "1 sneaker"
+            : `${products.length} sneakers`}
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link href="/save/sneaker" className="btn-primary min-h-11 px-5">
+            <Plus className="mr-2 size-4" aria-hidden="true" />
+            Add sneaker
+          </Link>
+          <Link href="/pick" className="btn-secondary min-h-11 px-5">
+            Decide
+          </Link>
+        </div>
+        {products.length === 0 ? (
+          <p className="mt-10 text-sm text-netflix-muted">
+            No sneakers yet. Paste a product URL to start this list.
+          </p>
+        ) : (
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+            {products.map((item) => (
+              <li
+                key={item.id}
+                className="overflow-hidden rounded-2xl border border-white/10 bg-netflix-surface"
+              >
+                <div className="aspect-square bg-black/30">
+                  {item.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={item.imageUrl}
+                      alt=""
+                      className="size-full object-contain p-4"
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center text-4xl opacity-40">
+                      👟
+                    </div>
+                  )}
+                </div>
+                <div className="p-4">
+                  <p className="font-semibold text-white">{item.title}</p>
+                  {item.primaryUrl ? (
+                    <a
+                      href={item.primaryUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-block text-xs text-netflix-muted hover:text-white"
+                    >
+                      View product →
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </FadeIn>
+    );
+  }
 
   return (
     <>

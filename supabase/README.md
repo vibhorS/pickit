@@ -31,6 +31,7 @@ In the Supabase SQL editor, run in order:
 10. `supabase/migrations/20260821_movie_night_redesign.sql` (**required** — WAITING_FOR_CREW → LIST_SELECTION → MOVIE_ROUND redesign)
 11. `supabase/migrations/20260821_crew_streaming_services.sql` (**required** — crew-level `streaming_services` + update RPC)
 12. `supabase/migrations/20260821_movie_night_ux_ritual.sql` (**required** — expected participants + vote undo)
+13. `supabase/migrations/20260826_entities_and_list_item_kind.sql` (**required for Sneakers** — `lists.item_kind`, `entities`, `list_entities` + RLS)
 
 Enable Realtime for: `lists`, `recommendations`, `ratings`, `crew_members`, `crew_activity`, `presence`, `movie_night_sessions` (votes / participants / list_choices stay off Realtime).
 

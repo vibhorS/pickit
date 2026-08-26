@@ -1,3 +1,4 @@
+import type { ItemKind } from "@/lib/items/types";
 import type { Movie, MovieVote, UserProfile, VoteValue } from "@/lib/types";
 import type { AppearancePreference } from "@/store/settings-store";
 
@@ -8,6 +9,8 @@ export type CloudList = {
   name: string;
   emoji: string;
   description?: string | null;
+  /** Homogeneous item type; defaults to movie. */
+  itemKind?: ItemKind;
   archivedAt?: string | null;
   createdBy: string;
   updatedBy: string;
@@ -138,6 +141,8 @@ export type CloudRepositories = {
   ratings: RatingRepository;
   preferences: PreferencesRepository;
   migrations: MigrationRepository;
+  entities: import("@/lib/repositories/cloud/entity-repository").EntityRepository;
+  listEntities: import("@/lib/repositories/cloud/entity-repository").ListEntityRepository;
   crew: import("@/lib/repositories/cloud/crew-repository").CrewRepository;
 };
 

@@ -295,6 +295,8 @@ export type Collection = {
   emoji: string;
   description?: string;
   items: CollectionItem[];
+  /** Homogeneous list kind; defaults to movie when absent. */
+  itemKind?: import("@/lib/items/types").ItemKind;
   ownerId?: string;
   householdId?: string | null;
   archivedAt?: string | null;

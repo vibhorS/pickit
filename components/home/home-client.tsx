@@ -179,14 +179,24 @@ export function HomeClient() {
               )}
             </button>
 
-            <Link
-              href="/capture"
-              prefetch
-              className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm font-medium text-white/90 transition hover:bg-white/[0.06]"
-            >
-              <Camera className="size-4 text-netflix-red" aria-hidden="true" />
-              Save
-            </Link>
+            <div className="grid grid-cols-2 gap-3">
+              <Link
+                href="/capture"
+                prefetch
+                className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-sm font-medium text-white/90 transition hover:bg-white/[0.06]"
+              >
+                <Camera className="size-4 text-netflix-red" aria-hidden="true" />
+                Save movie
+              </Link>
+              <Link
+                href="/save/sneaker"
+                prefetch
+                className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-sm font-medium text-white/90 transition hover:bg-white/[0.06]"
+              >
+                <span aria-hidden="true">👟</span>
+                Save sneaker
+              </Link>
+            </div>
           </div>
 
           <section className="mt-8">

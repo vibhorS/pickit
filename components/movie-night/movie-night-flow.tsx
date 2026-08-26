@@ -157,6 +157,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
       })
       .filter((card) => {
         if (card.movieCount <= 0) return false;
+        if ((card.collection.itemKind ?? "movie") !== "movie") return false;
         const collectionMemberships = memberships.filter(
           (membership) => membership.collectionId === card.collection.id,
         );

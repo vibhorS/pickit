@@ -3,6 +3,7 @@ import type {
   CloudList,
   CloudRecommendation,
 } from "@/lib/repositories/cloud/types";
+import type { PickableItem } from "@/lib/items/types";
 import { logger } from "@/lib/observability/logger";
 import type { Collection, CollectionItem, Movie, MovieVote } from "@/lib/types";
 import { getLocalCollectionsPersistName } from "@/store/local-collection-store";
@@ -329,6 +330,7 @@ export async function loadCloudSnapshot(userId: string): Promise<{
       recommendationId?: string;
     }>
   >;
+  byProductCollection: Record<string, PickableItem[]>;
   crewId: string | null;
   memberProfiles: Array<{
     id: string;
@@ -375,9 +377,10 @@ export async function loadCloudSnapshot(userId: string): Promise<{
   }
 
   const listIds = lists.map((list) => list.id);
-  const [recommendations, ratings] = await Promise.all([
+  const [recommendations, ratings, listEntityRows] = await Promise.all([
     repos.recommendations.listForListIds(listIds),
     repos.ratings.listForListIds(listIds),
+    repos.listEntities.listForListIds(listIds),
   ]);
 
   const memberProfilesRaw = crewId
@@ -393,6 +396,10 @@ export async function loadCloudSnapshot(userId: string): Promise<{
   ];
   const movies = await repos.movies.getByIds(movieIds);
   const movieMap = new Map(movies.map((movie) => [movie.id, movie]));
+
+  const entityIds = [...new Set(listEntityRows.map((row) => row.entityId))];
+  const entities = await repos.entities.getByIds(entityIds);
+  const entityMap = new Map(entities.map((entity) => [entity.id, entity]));
 
   const byCollection: Record<
     string,
@@ -423,11 +430,30 @@ export async function loadCloudSnapshot(userId: string): Promise<{
     });
   }
 
+  const byProductCollection: Record<string, PickableItem[]> = {};
+  for (const row of listEntityRows) {
+    const entity = entityMap.get(row.entityId);
+    if (!entity || entity.kind !== "product") continue;
+    if (!byProductCollection[row.listId]) byProductCollection[row.listId] = [];
+    byProductCollection[row.listId].push({
+      id: entity.id,
+      kind: "product",
+      title: entity.title,
+      imageUrl: entity.imageUrl,
+      primaryUrl: entity.primaryUrl ?? undefined,
+      attrs: entity.attrs,
+      addedByUserId: row.addedByUserId,
+      addedAt: row.createdAt,
+      metadata: row.metadata,
+    });
+  }
+
   const collectionLists: Collection[] = lists.map((list) => ({
     id: list.id,
     name: list.name,
     emoji: list.emoji,
     description: list.description ?? undefined,
+    itemKind: list.itemKind ?? "movie",
     ownerId: list.ownerId,
     householdId: list.crewId,
     createdBy: list.createdBy,
@@ -484,6 +510,7 @@ export async function loadCloudSnapshot(userId: string): Promise<{
     lists: collectionLists,
     votes,
     byCollection,
+    byProductCollection,
     crewId,
     memberProfiles,
     memberships,

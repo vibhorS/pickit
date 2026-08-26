@@ -24,7 +24,14 @@ export function MovieNightListSelectionCard({
   disabled = false,
   onSelect,
 }: MovieNightListSelectionCardProps) {
-  const movieLabel = movieCount === 1 ? "1 movie" : `${movieCount} movies`;
+  const movieLabel =
+    movieCount === 1
+      ? collection.itemKind === "product"
+        ? "1 sneaker"
+        : "1 movie"
+      : collection.itemKind === "product"
+        ? `${movieCount} sneakers`
+        : `${movieCount} movies`;
 
   return (
     <motion.button

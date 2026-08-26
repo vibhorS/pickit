@@ -7,16 +7,20 @@ import { LiveRouletteView } from "@/components/movie-night/live-roulette-view";
 import { MovieNightListSelectionCard } from "@/components/movie-night/movie-night-list-selection-card";
 import { WinnerScreen } from "@/components/movie-night/winner-screen";
 import { SoloRoundView } from "@/components/solo/solo-round-view";
+import { SoloWinnerScreen } from "@/components/solo/solo-winner-screen";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
 import { buildAccessibleListCards } from "@/lib/collections/accessible-lists";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
+import { movieToPickable } from "@/lib/items/pickable";
+import type { PickableItem } from "@/lib/items/types";
 import type { CollectionMovie } from "@/lib/services/movie-service";
 import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import {
   EMPTY_CREATED_COLLECTIONS,
+  EMPTY_PRODUCT_ITEMS,
   useLocalCollectionStore,
 } from "@/store/local-collection-store";
 import { useSoloPickStore } from "@/store/solo-pick-store";
@@ -28,6 +32,9 @@ export function SoloPickFlow() {
   );
   const collectionOverrides = useLocalCollectionStore(
     (state) => state.collectionOverrides,
+  );
+  const byProductCollection = useLocalCollectionStore(
+    (state) => state.byProductCollection,
   );
   const memberships = useCollaborationStore((state) => state.memberships);
   const activeUserId = useCollaborationStore((state) => state.activeUserId);
@@ -87,38 +94,120 @@ export function SoloPickFlow() {
   const listCards = useMemo(() => {
     const itemsByCollectionId = new Map<string, CollectionMovie[]>();
     collections.forEach((collection, i) => {
+      const kind = collection.itemKind ?? "movie";
+      if (kind === "product") {
+        itemsByCollectionId.set(collection.id, []);
+        return;
+      }
       itemsByCollectionId.set(collection.id, allStats[i]?.items ?? []);
     });
-    return buildAccessibleListCards({
-      collections,
+    const movieCards = buildAccessibleListCards({
+      collections: collections.filter(
+        (c) => (c.itemKind ?? "movie") === "movie",
+      ),
       itemsByCollectionId,
       memberships,
       activeUserId,
       requireMovies: true,
     });
-  }, [activeUserId, allStats, collections, memberships]);
 
-  const itemsById = useMemo(() => {
+    const productCards = collections
+      .filter((c) => (c.itemKind ?? "movie") === "product")
+      .filter((c) =>
+        memberships.filter((m) => m.collectionId === c.id).length === 0 ||
+        memberships.some(
+          (m) => m.collectionId === c.id && m.userId === activeUserId,
+        ),
+      )
+      .map((collection) => {
+        const products =
+          byProductCollection[collection.id] ?? EMPTY_PRODUCT_ITEMS;
+        return {
+          collection,
+          items: [] as CollectionMovie[],
+          products,
+          movieCount: products.length,
+        };
+      })
+      .filter((card) => card.movieCount > 0);
+
+    return [
+      ...movieCards.map((card) => ({ ...card, products: [] as PickableItem[] })),
+      ...productCards,
+    ];
+  }, [
+    activeUserId,
+    allStats,
+    byProductCollection,
+    collections,
+    memberships,
+  ]);
+
+  const activeList = collections.find((c) => c.id === listId);
+  const activeKind = activeList?.itemKind ?? "movie";
+
+  const movieItemsById = useMemo(() => {
     const map = new Map<string, CollectionMovie>();
     for (const card of listCards) {
-      for (const item of card.items) {
+      for (const item of card.items) map.set(item.movie.id, item);
+    }
+    // Also from stats for current list mid-session
+    if (listId) {
+      const idx = collections.findIndex((c) => c.id === listId);
+      for (const item of allStats[idx]?.items ?? []) {
         map.set(item.movie.id, item);
       }
     }
     return map;
-  }, [listCards]);
+  }, [allStats, collections, listCards, listId]);
 
-  const currentItem =
+  const productItemsById = useMemo(() => {
+    const map = new Map<string, PickableItem>();
+    for (const [cid, items] of Object.entries(byProductCollection)) {
+      void cid;
+      for (const item of items) map.set(item.id, item);
+    }
+    return map;
+  }, [byProductCollection]);
+
+  const pickableById = useMemo(() => {
+    const map = new Map<string, PickableItem>();
+    for (const [id, movieItem] of movieItemsById) {
+      map.set(id, movieToPickable(movieItem));
+    }
+    for (const [id, product] of productItemsById) {
+      map.set(id, product);
+    }
+    return map;
+  }, [movieItemsById, productItemsById]);
+
+  const currentPickable =
     phase === "deciding" && itemIds[index]
-      ? itemsById.get(itemIds[index]!)
+      ? pickableById.get(itemIds[index]!)
       : undefined;
-  const winnerItem = winnerId ? itemsById.get(winnerId) : undefined;
+  const winnerPickable = winnerId ? pickableById.get(winnerId) : undefined;
+  const winnerMovie = winnerId ? movieItemsById.get(winnerId) : undefined;
+
   const rouletteMovies = useMemo(() => {
     const pool = watches.length > 0 ? watches : maybes;
     return pool
-      .map((id) => itemsById.get(id)?.movie)
+      .map((id) => {
+        const p = pickableById.get(id);
+        if (!p) return null;
+        return {
+          id: p.id,
+          title: p.title,
+          year: 0,
+          runtime: 0,
+          rating: 0,
+          genres: [] as string[],
+          overview: "",
+          posterUrl: p.imageUrl,
+          mediaType: "movie" as const,
+        };
+      })
       .filter((movie): movie is NonNullable<typeof movie> => Boolean(movie));
-  }, [itemsById, maybes, watches]);
+  }, [maybes, pickableById, watches]);
 
   if (!hasHydrated) {
     return (
@@ -128,15 +217,18 @@ export function SoloPickFlow() {
     );
   }
 
-  if (phase === "winner" && winnerItem) {
-    return (
-      <WinnerScreen
-        movie={winnerItem.movie}
-        onPickAgain={reset}
-        revealMode="direct"
-        exitLabel="Pick again"
-      />
-    );
+  if (phase === "winner" && winnerPickable) {
+    if (winnerPickable.kind === "movie" && winnerMovie) {
+      return (
+        <WinnerScreen
+          movie={winnerMovie.movie}
+          onPickAgain={reset}
+          revealMode="direct"
+          exitLabel="Pick again"
+        />
+      );
+    }
+    return <SoloWinnerScreen item={winnerPickable} onAgain={reset} />;
   }
 
   if (
@@ -170,7 +262,7 @@ export function SoloPickFlow() {
         <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
           <Button onClick={reset}>Try another list</Button>
           <Link
-            href="/capture"
+            href={activeKind === "product" ? "/save/sneaker" : "/capture"}
             className="btn-secondary inline-flex min-h-11 w-full items-center justify-center"
           >
             Save something
@@ -180,15 +272,20 @@ export function SoloPickFlow() {
     );
   }
 
-  if (phase === "deciding" && currentItem) {
+  if (phase === "deciding" && currentPickable) {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden pb-1 sm:pb-10">
         <SoloRoundView
-          item={currentItem}
+          item={currentPickable}
+          movieItem={
+            currentPickable.kind === "movie"
+              ? movieItemsById.get(currentPickable.id)
+              : undefined
+          }
           deckSize={itemIds.length}
-          onWatch={() => choose(currentItem.movie.id, "watch")}
-          onPass={() => choose(currentItem.movie.id, "pass")}
-          onMaybe={() => choose(currentItem.movie.id, "maybe")}
+          onWant={() => choose(currentPickable.id, "watch")}
+          onPass={() => choose(currentPickable.id, "pass")}
+          onMaybe={() => choose(currentPickable.id, "maybe")}
         />
         <div className="shrink-0 pb-2 text-center">
           <button
@@ -203,11 +300,11 @@ export function SoloPickFlow() {
     );
   }
 
-  if (phase === "deciding" && !currentItem) {
+  if (phase === "deciding" && !currentPickable) {
     return (
       <div className="mx-auto flex min-h-[50vh] max-w-md flex-col items-center justify-center px-5 text-center">
         <p className="text-sm text-netflix-muted">
-          Couldn&apos;t load this title. Try another list.
+          Couldn&apos;t load this item. Try another list.
         </p>
         <Button className="mt-6" onClick={reset}>
           Back to lists
@@ -216,14 +313,13 @@ export function SoloPickFlow() {
     );
   }
 
-  // List selection — same reusable lists as Movie Night / Save.
   if (listCards.length === 0) {
     return (
       <FadeIn className="mx-auto w-full max-w-lg">
         <EmptyState
           icon={<Layers className="size-7" strokeWidth={1.5} />}
           title="No lists yet"
-          description="Save a few movies first, then decide."
+          description="Save movies or sneakers first, then decide."
           actionHref={{ label: "Save", href: "/capture" }}
         />
       </FadeIn>
@@ -246,35 +342,41 @@ export function SoloPickFlow() {
         Just me
       </p>
       <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-        What&apos;s the vibe like tonight?
+        What are we picking?
       </h1>
       <p className="mt-2 text-sm text-netflix-muted">
-        Same lists you save into — pick one and decide.
+        Movies and sneakers from your lists — same pools you save into.
       </p>
-      {listId ? (
-        <p className="mt-2 text-xs text-netflix-muted">
-          Continuing where you left off, or pick a list below to start fresh.
-        </p>
-      ) : null}
       <div className="mt-8 flex flex-col gap-4">
-        {listCards.map((card) => (
-          <MovieNightListSelectionCard
-            key={card.collection.id}
-            collection={card.collection}
-            movieCount={card.movieCount}
-            posterUrls={card.items
-              .map((item) => item.movie.posterUrl)
-              .filter((url): url is string => Boolean(url))}
-            selected={false}
-            locked={false}
-            onSelect={() =>
-              startFromList(
-                card.collection.id,
-                card.items.map((item) => item.movie.id),
-              )
-            }
-          />
-        ))}
+        {listCards.map((card) => {
+          const kind = card.collection.itemKind ?? "movie";
+          const count = card.movieCount;
+          const posters =
+            kind === "product"
+              ? card.products
+                  .map((p) => p.imageUrl)
+                  .filter((url): url is string => Boolean(url))
+              : card.items
+                  .map((item) => item.movie.posterUrl)
+                  .filter((url): url is string => Boolean(url));
+          return (
+            <MovieNightListSelectionCard
+              key={card.collection.id}
+              collection={card.collection}
+              movieCount={count}
+              posterUrls={posters}
+              selected={false}
+              locked={false}
+              onSelect={() => {
+                const ids =
+                  kind === "product"
+                    ? card.products.map((p) => p.id)
+                    : card.items.map((item) => item.movie.id);
+                startFromList(card.collection.id, ids);
+              }}
+            />
+          );
+        })}
       </div>
     </FadeIn>
   );
