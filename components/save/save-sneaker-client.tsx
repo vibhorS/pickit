@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -9,6 +9,8 @@ import { useLocalCollectionStore } from "@/store/local-collection-store";
 
 export function SaveSneakerClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const presetListId = searchParams.get("listId") ?? "";
   const createCollection = useLocalCollectionStore(
     (state) => state.createCollection,
   );
@@ -31,7 +33,7 @@ export function SaveSneakerClient() {
   const [title, setTitle] = useState("");
   const [brand, setBrand] = useState("");
   const [imageUrl, setImageUrl] = useState("");
-  const [listId, setListId] = useState("");
+  const [listId, setListId] = useState(presetListId);
   const [extracting, setExtracting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

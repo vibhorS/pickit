@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSearchParams } from "next/navigation";
 import { MovieNightListSelection } from "@/components/movie-night/movie-night-list-selection";
 import { MovieNightResumePrompt } from "@/components/movie-night/movie-night-resume-prompt";
 import { MovieNightWaitingRoom } from "@/components/movie-night/movie-night-waiting-room";
@@ -47,6 +48,8 @@ type MovieNightFlowProps = {
 type LobbyGate = "idle" | "resume" | "who";
 
 export function MovieNightFlow({ cards }: MovieNightFlowProps) {
+  const searchParams = useSearchParams();
+  const preferredListId = searchParams.get("listId");
   const profile = useAuthStore((state) => state.profile);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [session, setSession] = useState<MovieNightLiveSession | null>(null);
@@ -558,6 +561,7 @@ export function MovieNightFlow({ cards }: MovieNightFlowProps) {
         <MovieNightListSelection
           session={session}
           lists={listOptions}
+          preferredListId={preferredListId}
           onSessionChange={onLiveSessionChange}
           onReadyForRounds={() => setHoldListResolve(false)}
           onCancel={() => {

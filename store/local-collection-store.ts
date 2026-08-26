@@ -97,6 +97,18 @@ type LocalCollectionStore = {
   ) => void;
   deleteCollection: (collectionId: string) => void;
   removeMovie: (collectionId: string, movieId: string) => void;
+  removeProduct: (collectionId: string, productId: string) => void;
+  updateProduct: (
+    collectionId: string,
+    productId: string,
+    patch: {
+      title: string;
+      productUrl: string;
+      imageUrl?: string;
+      brand?: string;
+      store?: string;
+    },
+  ) => Promise<{ ok: boolean; error?: string }>;
   getItems: (collectionId: string) => CollectionMovie[];
   getProducts: (collectionId: string) => PickableItem[];
   getItem: (
@@ -736,6 +748,114 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
             },
           };
         });
+      },
+
+      removeProduct: (collectionId, productId) => {
+        if (
+          !collectionId ||
+          !productId ||
+          !canEditCollection(collectionId)
+        ) {
+          return;
+        }
+        set((state) => ({
+          byProductCollection: {
+            ...state.byProductCollection,
+            [collectionId]: (
+              state.byProductCollection[collectionId] ?? EMPTY_PRODUCT_ITEMS
+            ).filter((item) => item.id !== productId),
+          },
+        }));
+        void (async () => {
+          try {
+            const { isSupabaseConfigured } = await import("@/lib/supabase/client");
+            if (!isSupabaseConfigured()) return;
+            const ownerId = useCollaborationStore.getState().activeUserId;
+            const { getCloudRepositories } = await import(
+              "@/lib/repositories/cloud"
+            );
+            await getCloudRepositories().listEntities.softDelete(
+              collectionId,
+              productId,
+              ownerId,
+            );
+          } catch {
+            /* local removal still applied */
+          }
+        })();
+      },
+
+      updateProduct: async (collectionId, productId, patch) => {
+        if (
+          !collectionId ||
+          !productId ||
+          !patch.title.trim() ||
+          !patch.productUrl.trim() ||
+          !canEditCollection(collectionId)
+        ) {
+          return { ok: false, error: "Name and product URL are required." };
+        }
+        const now = new Date().toISOString();
+        const ownerId = useCollaborationStore.getState().activeUserId;
+        const attrs: ProductAttrs = {
+          brand: patch.brand?.trim() || undefined,
+          productName: patch.title.trim(),
+          store: patch.store?.trim() || undefined,
+        };
+        let updatedItem: PickableItem | undefined;
+        set((state) => {
+          const items = state.byProductCollection[collectionId] ?? EMPTY_PRODUCT_ITEMS;
+          const next = items.map((item) => {
+            if (item.id !== productId) return item;
+            updatedItem = {
+              ...item,
+              title: patch.title.trim(),
+              imageUrl: patch.imageUrl?.trim() || item.imageUrl,
+              primaryUrl: patch.productUrl.trim(),
+              attrs,
+            };
+            return updatedItem;
+          });
+          return {
+            byProductCollection: {
+              ...state.byProductCollection,
+              [collectionId]: next,
+            },
+          };
+        });
+        if (!updatedItem) {
+          return { ok: false, error: "Item not found." };
+        }
+        try {
+          const { isSupabaseConfigured } = await import("@/lib/supabase/client");
+          if (!isSupabaseConfigured()) {
+            return { ok: true };
+          }
+          const { getCloudRepositories } = await import(
+            "@/lib/repositories/cloud"
+          );
+          const repos = getCloudRepositories();
+          await repos.entities.upsert({
+            id: productId,
+            kind: "product",
+            title: updatedItem.title,
+            imageUrl: updatedItem.imageUrl,
+            primaryUrl: updatedItem.primaryUrl ?? null,
+            attrs: attrs as Record<string, unknown>,
+            createdBy: ownerId,
+            updatedBy: ownerId,
+            createdAt: updatedItem.addedAt ?? now,
+            updatedAt: now,
+            deletedAt: null,
+          });
+          return { ok: true };
+        } catch (err) {
+          return {
+            ok: false,
+            error:
+              err instanceof Error ? err.message : "Could not update sneaker.",
+          };
+        }
       },
 
       getItems: (collectionId) => {

@@ -8,23 +8,41 @@ import { Badge } from "@/components/ui/badge";
 import { MOTION } from "@/lib/motion";
 import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCollectionStats } from "@/store/collection-stats-selector";
-import { useLocalCollectionStore, EMPTY_LOCAL_ITEMS } from "@/store/local-collection-store";
+import {
+  useLocalCollectionStore,
+  EMPTY_LOCAL_ITEMS,
+} from "@/store/local-collection-store";
 
 type CollectionCardProps = {
   collection: Collection;
 };
 
 export function CollectionCard({ collection }: CollectionCardProps) {
+  const isProductList = (collection.itemKind ?? "movie") === "product";
   const stats = useCollectionStats(collection.id);
-  const movieCount = stats.totalMovies;
-  const movieLabel = movieCount === 1 ? "1 movie" : `${movieCount} movies`;
+  const products = useLocalCollectionStore((state) =>
+    state.getProducts(collection.id),
+  );
+  const itemCount = isProductList ? products.length : stats.totalMovies;
+  const itemLabel = isProductList
+    ? itemCount === 1
+      ? "1 item"
+      : `${itemCount} items`
+    : itemCount === 1
+      ? "1 movie"
+      : `${itemCount} movies`;
   const localItems = useLocalCollectionStore(
     (state) => state.byCollection[collection.id] ?? EMPTY_LOCAL_ITEMS,
   );
-  const posterUrls = localItems
-    .map((item) => item.movie.posterUrl)
-    .filter((url) => Boolean(url))
-    .slice(0, 3) as string[];
+  const posterUrls = isProductList
+    ? products
+        .map((item) => item.imageUrl)
+        .filter((url) => Boolean(url))
+        .slice(0, 3)
+    : localItems
+        .map((item) => item.movie.posterUrl)
+        .filter((url) => Boolean(url))
+        .slice(0, 3);
   const memberships = useCollaborationStore(
     (state) => state.memberships,
   );
@@ -54,7 +72,7 @@ export function CollectionCard({ collection }: CollectionCardProps) {
     <Link
       href={`/collection/${collection.id}`}
       prefetch
-      aria-label={`Open ${collection.name}, ${movieLabel}, ${sharingLabel}`}
+      aria-label={`Open ${collection.name}, ${itemLabel}, ${sharingLabel}`}
       className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-netflix-red"
     >
       <motion.article
@@ -75,7 +93,9 @@ export function CollectionCard({ collection }: CollectionCardProps) {
                   <img
                     src={posterUrls[index]}
                     alt=""
-                    className="h-full w-full object-cover"
+                    className={`h-full w-full ${
+                      isProductList ? "object-contain p-1" : "object-cover"
+                    }`}
                   />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-lg text-white/40">
@@ -91,19 +111,27 @@ export function CollectionCard({ collection }: CollectionCardProps) {
             <h2 className="truncate text-lg font-semibold tracking-tight text-white">
               {collection.name}
             </h2>
-            <p className="mt-0.5 text-sm text-netflix-muted">{movieLabel}</p>
+            <p className="mt-0.5 text-sm text-netflix-muted">{itemLabel}</p>
           </div>
           <Badge tone={sharingTone}>{sharingLabel}</Badge>
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-white/5 pt-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-white">
-            <span aria-hidden="true">{stats.readinessEmoji}</span>
-            {stats.readinessLabel}
-          </span>
-          <span className="truncate text-netflix-muted">
-            {stats.mutualMatches} mutual matches
-          </span>
+          {isProductList ? (
+            <span className="font-medium text-netflix-muted">
+              {collection.itemKind === "product" ? "Sneaker list" : "List"}
+            </span>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5 font-medium text-white">
+                <span aria-hidden="true">{stats.readinessEmoji}</span>
+                {stats.readinessLabel}
+              </span>
+              <span className="truncate text-netflix-muted">
+                {stats.mutualMatches} mutual matches
+              </span>
+            </>
+          )}
         </div>
       </motion.article>
     </Link>

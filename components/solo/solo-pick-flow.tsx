@@ -1,17 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { Layers } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LiveRouletteView } from "@/components/movie-night/live-roulette-view";
-import { MovieNightListSelectionCard } from "@/components/movie-night/movie-night-list-selection-card";
 import { WinnerScreen } from "@/components/movie-night/winner-screen";
 import { SoloRoundView } from "@/components/solo/solo-round-view";
 import { SoloWinnerScreen } from "@/components/solo/solo-winner-screen";
 import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
-import { buildAccessibleListCards } from "@/lib/collections/accessible-lists";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
 import { movieToPickable } from "@/lib/items/pickable";
 import type { PickableItem } from "@/lib/items/types";
@@ -26,6 +23,11 @@ import {
 import { useSoloPickStore } from "@/store/solo-pick-store";
 
 export function SoloPickFlow() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const listIdParam = searchParams.get("listId");
+  const startedRef = useRef<string | null>(null);
+
   const [hasHydrated, setHasHydrated] = useState(false);
   const createdCollections = useLocalCollectionStore(
     (state) => state.createdCollections,
@@ -36,8 +38,6 @@ export function SoloPickFlow() {
   const byProductCollection = useLocalCollectionStore(
     (state) => state.byProductCollection,
   );
-  const memberships = useCollaborationStore((state) => state.memberships);
-  const activeUserId = useCollaborationStore((state) => state.activeUserId);
 
   const phase = useSoloPickStore((state) => state.phase);
   const listId = useSoloPickStore((state) => state.listId);
@@ -86,85 +86,28 @@ export function SoloPickFlow() {
   );
 
   const collectionIds = useMemo(
-    () => collections.map((c) => c.id),
+    () => collections.map((collection) => collection.id),
     [collections],
   );
   const allStats = useCollectionStatsList(collectionIds);
 
-  const listCards = useMemo(() => {
-    const itemsByCollectionId = new Map<string, CollectionMovie[]>();
-    collections.forEach((collection, i) => {
-      const kind = collection.itemKind ?? "movie";
-      if (kind === "product") {
-        itemsByCollectionId.set(collection.id, []);
-        return;
-      }
-      itemsByCollectionId.set(collection.id, allStats[i]?.items ?? []);
-    });
-    const movieCards = buildAccessibleListCards({
-      collections: collections.filter(
-        (c) => (c.itemKind ?? "movie") === "movie",
-      ),
-      itemsByCollectionId,
-      memberships,
-      activeUserId,
-      requireMovies: true,
-    });
-
-    const productCards = collections
-      .filter((c) => (c.itemKind ?? "movie") === "product")
-      .filter((c) =>
-        memberships.filter((m) => m.collectionId === c.id).length === 0 ||
-        memberships.some(
-          (m) => m.collectionId === c.id && m.userId === activeUserId,
-        ),
-      )
-      .map((collection) => {
-        const products =
-          byProductCollection[collection.id] ?? EMPTY_PRODUCT_ITEMS;
-        return {
-          collection,
-          items: [] as CollectionMovie[],
-          products,
-          movieCount: products.length,
-        };
-      })
-      .filter((card) => card.movieCount > 0);
-
-    return [
-      ...movieCards.map((card) => ({ ...card, products: [] as PickableItem[] })),
-      ...productCards,
-    ];
-  }, [
-    activeUserId,
-    allStats,
-    byProductCollection,
-    collections,
-    memberships,
-  ]);
-
-  const activeList = collections.find((c) => c.id === listId);
+  const activeList = collections.find((collection) => collection.id === listId);
   const activeKind = activeList?.itemKind ?? "movie";
 
   const movieItemsById = useMemo(() => {
     const map = new Map<string, CollectionMovie>();
-    for (const card of listCards) {
-      for (const item of card.items) map.set(item.movie.id, item);
-    }
-    // Also from stats for current list mid-session
     if (listId) {
-      const idx = collections.findIndex((c) => c.id === listId);
+      const idx = collections.findIndex((collection) => collection.id === listId);
       for (const item of allStats[idx]?.items ?? []) {
         map.set(item.movie.id, item);
       }
     }
     return map;
-  }, [allStats, collections, listCards, listId]);
+  }, [allStats, collections, listId]);
 
   const productItemsById = useMemo(() => {
     const map = new Map<string, PickableItem>();
-    for (const [cid, items] of Object.entries(byProductCollection)) {
-      void cid;
+    for (const items of Object.values(byProductCollection)) {
       for (const item of items) map.set(item.id, item);
     }
     return map;
@@ -181,6 +124,43 @@ export function SoloPickFlow() {
     return map;
   }, [movieItemsById, productItemsById]);
 
+  useEffect(() => {
+    if (!hasHydrated || !listIdParam) return;
+    if (startedRef.current === listIdParam && listId === listIdParam) return;
+
+    const collection = collections.find((entry) => entry.id === listIdParam);
+    if (!collection) return;
+
+    const kind = collection.itemKind ?? "movie";
+    const ids =
+      kind === "product"
+        ? (byProductCollection[listIdParam] ?? EMPTY_PRODUCT_ITEMS).map(
+            (item) => item.id,
+          )
+        : (allStats[
+            collections.findIndex((entry) => entry.id === listIdParam)
+          ]?.items ?? []
+          ).map((item) => item.movie.id);
+
+    startedRef.current = listIdParam;
+    startFromList(listIdParam, ids);
+  }, [
+    allStats,
+    byProductCollection,
+    collections,
+    hasHydrated,
+    listId,
+    listIdParam,
+    startFromList,
+  ]);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
+    if (listIdParam) return;
+    if (phase !== "list" && listId) return;
+    router.replace("/decide");
+  }, [hasHydrated, listId, listIdParam, phase, router]);
+
   const currentPickable =
     phase === "deciding" && itemIds[index]
       ? pickableById.get(itemIds[index]!)
@@ -192,24 +172,24 @@ export function SoloPickFlow() {
     const pool = watches.length > 0 ? watches : maybes;
     return pool
       .map((id) => {
-        const p = pickableById.get(id);
-        if (!p) return null;
+        const pickable = pickableById.get(id);
+        if (!pickable) return null;
         return {
-          id: p.id,
-          title: p.title,
+          id: pickable.id,
+          title: pickable.title,
           year: 0,
           runtime: 0,
           rating: 0,
           genres: [] as string[],
           overview: "",
-          posterUrl: p.imageUrl,
+          posterUrl: pickable.imageUrl,
           mediaType: "movie" as const,
         };
       })
       .filter((movie): movie is NonNullable<typeof movie> => Boolean(movie));
   }, [maybes, pickableById, watches]);
 
-  if (!hasHydrated) {
+  if (!hasHydrated || (!listIdParam && phase === "list" && !listId)) {
     return (
       <div className="mx-auto flex min-h-[40vh] max-w-lg flex-1 items-center justify-center text-sm text-netflix-muted">
         Loading…
@@ -260,7 +240,7 @@ export function SoloPickFlow() {
           Try another list, or save a few more picks first.
         </p>
         <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
-          <Button onClick={reset}>Try another list</Button>
+          <Button onClick={() => router.push("/decide")}>Try another list</Button>
           <Link
             href={activeKind === "product" ? "/save/sneaker" : "/capture"}
             className="btn-secondary inline-flex min-h-11 w-full items-center justify-center"
@@ -290,7 +270,7 @@ export function SoloPickFlow() {
         <div className="shrink-0 pb-2 text-center">
           <button
             type="button"
-            onClick={reset}
+            onClick={() => router.push("/decide")}
             className="text-xs text-netflix-muted hover:text-white"
           >
             Change list
@@ -306,78 +286,16 @@ export function SoloPickFlow() {
         <p className="text-sm text-netflix-muted">
           Couldn&apos;t load this item. Try another list.
         </p>
-        <Button className="mt-6" onClick={reset}>
-          Back to lists
+        <Button className="mt-6" onClick={() => router.push("/decide")}>
+          Back to Decide
         </Button>
       </div>
     );
   }
 
-  if (listCards.length === 0) {
-    return (
-      <FadeIn className="mx-auto w-full max-w-lg">
-        <EmptyState
-          icon={<Layers className="size-7" strokeWidth={1.5} />}
-          title="No lists yet"
-          description="Save movies or sneakers first, then decide."
-          actionHref={{ label: "Save", href: "/capture" }}
-        />
-      </FadeIn>
-    );
-  }
-
   return (
-    <FadeIn className="mx-auto w-full max-w-4xl px-1 pb-16">
-      <div className="mb-8">
-        <Link
-          href="/"
-          prefetch
-          className="btn-ghost -ml-3 inline-flex items-center gap-2"
-        >
-          <span aria-hidden="true">←</span>
-          Home
-        </Link>
-      </div>
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-netflix-red">
-        Just me
-      </p>
-      <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-        What are we picking?
-      </h1>
-      <p className="mt-2 text-sm text-netflix-muted">
-        Movies and sneakers from your lists — same pools you save into.
-      </p>
-      <div className="mt-8 flex flex-col gap-4">
-        {listCards.map((card) => {
-          const kind = card.collection.itemKind ?? "movie";
-          const count = card.movieCount;
-          const posters =
-            kind === "product"
-              ? card.products
-                  .map((p) => p.imageUrl)
-                  .filter((url): url is string => Boolean(url))
-              : card.items
-                  .map((item) => item.movie.posterUrl)
-                  .filter((url): url is string => Boolean(url));
-          return (
-            <MovieNightListSelectionCard
-              key={card.collection.id}
-              collection={card.collection}
-              movieCount={count}
-              posterUrls={posters}
-              selected={false}
-              locked={false}
-              onSelect={() => {
-                const ids =
-                  kind === "product"
-                    ? card.products.map((p) => p.id)
-                    : card.items.map((item) => item.movie.id);
-                startFromList(card.collection.id, ids);
-              }}
-            />
-          );
-        })}
-      </div>
+    <FadeIn className="mx-auto flex min-h-[40vh] max-w-lg items-center justify-center text-sm text-netflix-muted">
+      Loading your pick…
     </FadeIn>
   );
 }

@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Library, Plus } from "lucide-react";
 import { CollectionCard } from "@/components/collections/collection-card";
+import { NewListDialog } from "@/components/collections/new-list-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
 import { Skeleton } from "@/components/ui/skeleton";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
+import type { ItemKind } from "@/lib/items/types";
 import { useLocalCollectionStore } from "@/store/local-collection-store";
 import { useCollaborationStore } from "@/store/collaboration-store";
 import { useVoteStore } from "@/store/vote-store";
@@ -22,6 +24,7 @@ export function CollectionsClient({
 }: CollectionsClientProps) {
   const router = useRouter();
   const [hydrated, setHydrated] = useState(false);
+  const [newListOpen, setNewListOpen] = useState(false);
   const createdCollections = useLocalCollectionStore(
     (state) => state.createdCollections,
   );
@@ -79,12 +82,27 @@ export function CollectionsClient({
     seedCollections,
   ]);
 
+  function handleCreateList(kind: ItemKind) {
+    setNewListOpen(false);
+    if (kind === "product") {
+      const created = createCollection({
+        name: "Sneakers I'm Considering",
+        emoji: "👟",
+        itemKind: "product",
+      });
+      router.push(`/collection/${created.id}`);
+      return;
+    }
+    const created = createCollection("New List");
+    router.push(`/collection/${created.id}`);
+  }
+
   return (
     <FadeIn className="mx-auto w-full max-w-md pb-28">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold uppercase tracking-[0.22em] text-netflix-red">
-            Library
+            Lists
           </p>
           <h1 className="mt-2 text-4xl font-bold tracking-tight text-white">
             Your Lists
@@ -92,21 +110,7 @@ export function CollectionsClient({
         </div>
         <button
           type="button"
-          onClick={() => {
-            const kind = window.confirm(
-              "Create a Sneaker list?\n\nOK = Sneakers · Cancel = Movies",
-            );
-            if (kind) {
-              const created = createCollection({
-                name: "Sneakers I'm Considering",
-                emoji: "👟",
-                itemKind: "product",
-              });
-              router.push(`/collection/${created.id}`);
-              return;
-            }
-            createCollection("New List");
-          }}
+          onClick={() => setNewListOpen(true)}
           className="btn-ghost mt-1 inline-flex min-h-11 items-center gap-1.5 px-3 text-sm"
         >
           <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
@@ -141,10 +145,10 @@ export function CollectionsClient({
           <EmptyState
             icon={<Library className="size-7" strokeWidth={1.5} />}
             title="No lists yet"
-            description="Create your first list, or capture a movie and we’ll help you start one."
+            description="Create your first list, or save something and we'll help you start one."
             action={{
-              label: "Capture a movie",
-              onClick: () => router.push("/capture"),
+              label: "Create a list",
+              onClick: () => setNewListOpen(true),
             }}
           />
         ) : (
@@ -153,6 +157,12 @@ export function CollectionsClient({
           ))
         )}
       </div>
+
+      <NewListDialog
+        open={newListOpen}
+        onClose={() => setNewListOpen(false)}
+        onCreate={handleCreateList}
+      />
     </FadeIn>
   );
 }

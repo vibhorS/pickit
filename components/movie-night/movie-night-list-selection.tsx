@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Lock } from "lucide-react";
 import { MovieNightListSelectionCard } from "@/components/movie-night/movie-night-list-selection-card";
@@ -24,6 +24,7 @@ export type MovieNightListOption = {
 type MovieNightListSelectionProps = {
   session: MovieNightLiveSession;
   lists: MovieNightListOption[];
+  preferredListId?: string | null;
   onSessionChange: (session: MovieNightLiveSession) => void;
   onReadyForRounds?: () => void;
   onCancel: () => void;
@@ -32,6 +33,7 @@ type MovieNightListSelectionProps = {
 export function MovieNightListSelection({
   session,
   lists,
+  preferredListId,
   onSessionChange,
   onReadyForRounds,
   onCancel,
@@ -41,6 +43,7 @@ export function MovieNightListSelection({
   const [ending, setEnding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
+  const preferredAppliedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,6 +91,18 @@ export function MovieNightListSelection({
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!preferredListId || myChoice || busy || preferredAppliedRef.current) {
+      return;
+    }
+    const exists = lists.some(
+      (entry) => entry.collection.id === preferredListId,
+    );
+    if (!exists) return;
+    preferredAppliedRef.current = true;
+    void choose(preferredListId);
+  }, [busy, lists, myChoice, preferredListId]);
 
   async function cancel() {
     if (ending) return;

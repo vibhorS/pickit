@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Camera, Home, Popcorn } from "lucide-react";
+import { Bookmark, Camera, Home } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
@@ -33,6 +33,7 @@ export function AppShell({ children }: AppShellProps) {
     "/invite/",
     "/movie-night",
     "/pick",
+    "/decide",
   ];
   const hideNavigation = immersivePrefixes.some((prefix) =>
     pathname.startsWith(prefix),
@@ -182,18 +183,18 @@ function BottomNavigation({ pathname }: { pathname: string }) {
       active: pathname === "/",
     },
     {
-      href: "/capture",
-      label: "Capture",
+      href: "/save",
+      label: "Save",
       icon: Camera,
-      active: pathname === "/capture",
+      active: pathname === "/save" || pathname.startsWith("/save/"),
     },
     {
-      href: "/movie-night",
-      label: "Movie Night",
-      icon: Popcorn,
+      href: "/collections",
+      label: "Lists",
+      icon: Bookmark,
       active:
-        pathname === "/movie-night" ||
-        pathname.startsWith("/movie-night"),
+        pathname === "/collections" ||
+        pathname.startsWith("/collection/"),
     },
   ];
 

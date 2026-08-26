@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { MovieNightFlow } from "@/components/movie-night/movie-night-flow";
 import { PageShell } from "@/components/page-shell";
 import type { MovieNightCollectionCard } from "@/lib/movie-night-types";
@@ -6,8 +7,6 @@ import { movieService } from "@/lib/services/movie-service";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 export default function MovieNightPage() {
-  // Cloud mode: client resolves lists + movies from the hydrated read model.
-  // Local/offline only: seed cards from mock collections for demo UX.
   const cards: MovieNightCollectionCard[] = isSupabaseConfigured()
     ? []
     : collectionService.getAll().map((collection) => {
@@ -21,7 +20,15 @@ export default function MovieNightPage() {
 
   return (
     <PageShell top wide fillViewport>
-      <MovieNightFlow cards={cards} />
+      <Suspense
+        fallback={
+          <div className="mx-auto flex min-h-[40vh] max-w-lg items-center justify-center text-sm text-netflix-muted">
+            Loading…
+          </div>
+        }
+      >
+        <MovieNightFlow cards={cards} />
+      </Suspense>
     </PageShell>
   );
 }
