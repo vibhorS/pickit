@@ -1,8 +1,8 @@
 import { Suspense } from "react";
-import { SaveSneakerClient } from "@/components/save/save-sneaker-client";
+import { SaveRestaurantClient } from "@/components/save/save-restaurant-client";
 import { PageShell } from "@/components/page-shell";
 
-export default function SaveSneakerPage() {
+export default function SaveRestaurantPage() {
   return (
     <PageShell top>
       <Suspense
@@ -12,7 +12,7 @@ export default function SaveSneakerPage() {
           </div>
         }
       >
-        <SaveSneakerClient />
+        <SaveRestaurantClient />
       </Suspense>
     </PageShell>
   );

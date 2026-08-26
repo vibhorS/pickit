@@ -1,21 +1,29 @@
 /**
  * Typed pickable items — movies stay on the existing Movie path;
- * products/places use entities. Decision engines consume opaque ids + kind.
+ * places use entities. Decision engines consume opaque ids + kind.
  */
 
-export type ItemKind = "movie" | "product" | "place";
-
-export type ProductAttrs = {
-  brand?: string;
-  productName?: string;
-  /** Store / retailer label when known. */
-  store?: string;
-};
+export type ItemKind = "movie" | "place";
 
 export type PlaceAttrs = {
+  /** Street address or neighborhood. */
   address?: string;
+  /** City / locality label. */
+  locality?: string;
+  /** Primary cuisine or category. */
   cuisine?: string;
+  /** Additional cuisine tags when available. */
+  cuisines?: string[];
+  /** e.g. "$$", "Moderate", "₹₹₹" */
+  priceLevel?: string;
+  priceText?: string;
+  /** Rating text or number when known. */
+  rating?: string | number;
+  latitude?: number;
+  longitude?: number;
   mapsUrl?: string;
+  /** Source/provider label (e.g. Google Maps, Zomato). */
+  source?: string;
 };
 
 export type PickableItem = {
@@ -24,8 +32,7 @@ export type PickableItem = {
   title: string;
   imageUrl: string;
   primaryUrl?: string;
-  /** Kind-specific payload. */
-  attrs?: ProductAttrs | PlaceAttrs | Record<string, unknown>;
+  attrs?: PlaceAttrs | Record<string, unknown>;
   addedByUserId?: string;
   addedAt?: string;
   metadata?: Record<string, unknown>;
@@ -33,7 +40,7 @@ export type PickableItem = {
 
 export type CloudEntity = {
   id: string;
-  kind: "product" | "place";
+  kind: "place";
   title: string;
   imageUrl: string;
   primaryUrl: string | null;
@@ -60,17 +67,15 @@ export type CloudListEntity = {
 };
 
 export function isItemKind(value: unknown): value is ItemKind {
-  return value === "movie" || value === "product" || value === "place";
+  return value === "movie" || value === "place";
 }
 
 export function defaultEmojiForKind(kind: ItemKind): string {
-  if (kind === "product") return "👟";
-  if (kind === "place") return "🍜";
+  if (kind === "place") return "🍽️";
   return "🎬";
 }
 
 export function labelForKind(kind: ItemKind): string {
-  if (kind === "product") return "Sneakers";
   if (kind === "place") return "Restaurants";
   return "Movies";
 }

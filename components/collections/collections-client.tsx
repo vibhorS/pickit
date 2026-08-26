@@ -84,11 +84,11 @@ export function CollectionsClient({
 
   function handleCreateList(kind: ItemKind) {
     setNewListOpen(false);
-    if (kind === "product") {
+    if (kind === "place") {
       const created = createCollection({
-        name: "Sneakers I'm Considering",
-        emoji: "👟",
-        itemKind: "product",
+        name: "Restaurants to Try",
+        emoji: "🍽️",
+        itemKind: "place",
       });
       router.push(`/collection/${created.id}`);
       return;

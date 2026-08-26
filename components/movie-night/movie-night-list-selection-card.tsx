@@ -26,11 +26,11 @@ export function MovieNightListSelectionCard({
 }: MovieNightListSelectionCardProps) {
   const movieLabel =
     movieCount === 1
-      ? collection.itemKind === "product"
-        ? "1 sneaker"
+      ? collection.itemKind === "place"
+        ? "1 place"
         : "1 movie"
-      : collection.itemKind === "product"
-        ? `${movieCount} sneakers`
+      : collection.itemKind === "place"
+        ? `${movieCount} places`
         : `${movieCount} movies`;
 
   return (

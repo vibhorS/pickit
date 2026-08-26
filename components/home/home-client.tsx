@@ -23,8 +23,8 @@ export function HomeClient() {
   const collectionOverrides = useLocalCollectionStore(
     (state) => state.collectionOverrides,
   );
-  const byProductCollection = useLocalCollectionStore(
-    (state) => state.byProductCollection,
+  const byPlaceCollection = useLocalCollectionStore(
+    (state) => state.byPlaceCollection,
   );
   const memberships = useCollaborationStore((state) => state.memberships);
   const activeUserId = useCollaborationStore((state) => state.activeUserId);
@@ -157,14 +157,14 @@ export function HomeClient() {
                   const stat = stats[index];
                   const kind = collection.itemKind ?? "movie";
                   const itemCount =
-                    kind === "product"
-                      ? (byProductCollection[collection.id]?.length ?? 0)
+                    kind === "place"
+                      ? (byPlaceCollection[collection.id]?.length ?? 0)
                       : (stat?.totalMovies ?? 0);
                   const countLabel =
-                    kind === "product"
+                    kind === "place"
                       ? itemCount === 1
-                        ? "1 item"
-                        : `${itemCount} items`
+                        ? "1 place"
+                        : `${itemCount} places`
                       : itemCount === 1
                         ? "1 movie"
                         : `${itemCount} movies`;

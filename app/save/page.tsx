@@ -38,19 +38,19 @@ export default function SavePage() {
             </span>
           </Link>
           <Link
-            href="/save/sneaker"
+            href="/save/restaurant"
             prefetch
             className="group flex min-h-[5.5rem] items-center gap-4 rounded-2xl border border-white/10 bg-netflix-surface px-5 py-4 shadow-[var(--shadow-card)] transition hover:border-white/20 hover:bg-white/[0.05]"
           >
             <span className="text-3xl" aria-hidden="true">
-              👟
+              🍽️
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-semibold text-white">
-                Sneaker or product
+                Restaurant
               </span>
               <span className="mt-1 block text-sm text-netflix-muted">
-                Paste a product URL to save for later
+                Save a place you want to try
               </span>
             </span>
             <span className="text-netflix-muted transition group-hover:text-white">

@@ -17,7 +17,7 @@ import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import {
   EMPTY_CREATED_COLLECTIONS,
-  EMPTY_PRODUCT_ITEMS,
+  EMPTY_PLACE_ITEMS,
   useLocalCollectionStore,
 } from "@/store/local-collection-store";
 import { useSoloPickStore } from "@/store/solo-pick-store";
@@ -35,8 +35,8 @@ export function SoloPickFlow() {
   const collectionOverrides = useLocalCollectionStore(
     (state) => state.collectionOverrides,
   );
-  const byProductCollection = useLocalCollectionStore(
-    (state) => state.byProductCollection,
+  const byPlaceCollection = useLocalCollectionStore(
+    (state) => state.byPlaceCollection,
   );
 
   const phase = useSoloPickStore((state) => state.phase);
@@ -105,24 +105,24 @@ export function SoloPickFlow() {
     return map;
   }, [allStats, collections, listId]);
 
-  const productItemsById = useMemo(() => {
+  const placeItemsById = useMemo(() => {
     const map = new Map<string, PickableItem>();
-    for (const items of Object.values(byProductCollection)) {
+    for (const items of Object.values(byPlaceCollection)) {
       for (const item of items) map.set(item.id, item);
     }
     return map;
-  }, [byProductCollection]);
+  }, [byPlaceCollection]);
 
   const pickableById = useMemo(() => {
     const map = new Map<string, PickableItem>();
     for (const [id, movieItem] of movieItemsById) {
       map.set(id, movieToPickable(movieItem));
     }
-    for (const [id, product] of productItemsById) {
-      map.set(id, product);
+    for (const [id, place] of placeItemsById) {
+      map.set(id, place);
     }
     return map;
-  }, [movieItemsById, productItemsById]);
+  }, [movieItemsById, placeItemsById]);
 
   useEffect(() => {
     if (!hasHydrated || !listIdParam) return;
@@ -133,8 +133,8 @@ export function SoloPickFlow() {
 
     const kind = collection.itemKind ?? "movie";
     const ids =
-      kind === "product"
-        ? (byProductCollection[listIdParam] ?? EMPTY_PRODUCT_ITEMS).map(
+      kind === "place"
+        ? (byPlaceCollection[listIdParam] ?? EMPTY_PLACE_ITEMS).map(
             (item) => item.id,
           )
         : (allStats[
@@ -146,7 +146,7 @@ export function SoloPickFlow() {
     startFromList(listIdParam, ids);
   }, [
     allStats,
-    byProductCollection,
+    byPlaceCollection,
     collections,
     hasHydrated,
     listId,
@@ -242,7 +242,7 @@ export function SoloPickFlow() {
         <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
           <Button onClick={() => router.push("/decide")}>Try another list</Button>
           <Link
-            href={activeKind === "product" ? "/save/sneaker" : "/capture"}
+            href={activeKind === "place" ? "/save/restaurant" : "/capture"}
             className="btn-secondary inline-flex min-h-11 w-full items-center justify-center"
           >
             Save something

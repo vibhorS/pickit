@@ -6,10 +6,7 @@ type ExtractBody = {
   url?: string;
 };
 
-/**
- * Best-effort Open Graph extraction for product URLs.
- * Always safe to fail — callers provide a manual fallback.
- */
+/** Best-effort Open Graph extraction for restaurant/place URLs. */
 export async function POST(request: Request) {
   let body: ExtractBody;
   try {
@@ -47,8 +44,8 @@ export async function POST(request: Request) {
         ok: false,
         title: guessTitleFromUrl(parsed),
         imageUrl: "",
-        productUrl: parsed.toString(),
-        store: parsed.hostname.replace(/^www\./, ""),
+        sourceUrl: parsed.toString(),
+        source: parsed.hostname.replace(/^www\./, ""),
       });
     }
     const html = (await res.text()).slice(0, 400_000);
@@ -61,20 +58,27 @@ export async function POST(request: Request) {
       metaContent(html, "og:image") ||
       metaContent(html, "twitter:image") ||
       "";
+    const description =
+      metaContent(html, "og:description") ||
+      metaContent(html, "description") ||
+      "";
+    const locality = guessLocality(description, parsed);
     return NextResponse.json({
       ok: true,
       title: decodeHtml(title).slice(0, 200),
       imageUrl: absoluteUrl(imageUrl, parsed),
-      productUrl: parsed.toString(),
-      store: parsed.hostname.replace(/^www\./, ""),
+      sourceUrl: parsed.toString(),
+      source: parsed.hostname.replace(/^www\./, ""),
+      locality,
+      cuisine: guessCuisine(title, description),
     });
   } catch {
     return NextResponse.json({
       ok: false,
       title: guessTitleFromUrl(parsed),
       imageUrl: "",
-      productUrl: parsed.toString(),
-      store: parsed.hostname.replace(/^www\./, ""),
+      sourceUrl: parsed.toString(),
+      source: parsed.hostname.replace(/^www\./, ""),
     });
   }
 }
@@ -104,7 +108,37 @@ function titleTag(html: string): string {
 
 function guessTitleFromUrl(url: URL): string {
   const last = url.pathname.split("/").filter(Boolean).pop() ?? url.hostname;
-  return decodeURIComponent(last.replace(/[-_]+/g, " ")).slice(0, 120);
+  return decodeURIComponent(last.replace(/[-_+]+/g, " ")).slice(0, 120);
+}
+
+function guessLocality(description: string, url: URL): string {
+  const fromDesc = description.split(/[·|,]/)[0]?.trim();
+  if (fromDesc && fromDesc.length < 80) return fromDesc;
+  return url.hostname.replace(/^www\./, "");
+}
+
+function guessCuisine(title: string, description: string): string {
+  const haystack = `${title} ${description}`.toLowerCase();
+  const tags = [
+    "sushi",
+    "pizza",
+    "cafe",
+    "coffee",
+    "ramen",
+    "thai",
+    "indian",
+    "chinese",
+    "mexican",
+    "italian",
+    "burger",
+    "bbq",
+  ];
+  for (const tag of tags) {
+    if (haystack.includes(tag)) {
+      return tag.charAt(0).toUpperCase() + tag.slice(1);
+    }
+  }
+  return "";
 }
 
 function absoluteUrl(maybe: string, base: URL): string {

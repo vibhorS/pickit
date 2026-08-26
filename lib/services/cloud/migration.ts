@@ -330,7 +330,7 @@ export async function loadCloudSnapshot(userId: string): Promise<{
       recommendationId?: string;
     }>
   >;
-  byProductCollection: Record<string, PickableItem[]>;
+  byPlaceCollection: Record<string, PickableItem[]>;
   crewId: string | null;
   memberProfiles: Array<{
     id: string;
@@ -430,14 +430,14 @@ export async function loadCloudSnapshot(userId: string): Promise<{
     });
   }
 
-  const byProductCollection: Record<string, PickableItem[]> = {};
+  const byPlaceCollection: Record<string, PickableItem[]> = {};
   for (const row of listEntityRows) {
     const entity = entityMap.get(row.entityId);
-    if (!entity || entity.kind !== "product") continue;
-    if (!byProductCollection[row.listId]) byProductCollection[row.listId] = [];
-    byProductCollection[row.listId].push({
+    if (!entity || entity.kind !== "place") continue;
+    if (!byPlaceCollection[row.listId]) byPlaceCollection[row.listId] = [];
+    byPlaceCollection[row.listId].push({
       id: entity.id,
-      kind: "product",
+      kind: "place",
       title: entity.title,
       imageUrl: entity.imageUrl,
       primaryUrl: entity.primaryUrl ?? undefined,
@@ -510,7 +510,7 @@ export async function loadCloudSnapshot(userId: string): Promise<{
     lists: collectionLists,
     votes,
     byCollection,
-    byProductCollection,
+    byPlaceCollection,
     crewId,
     memberProfiles,
     memberships,

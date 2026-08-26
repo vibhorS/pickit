@@ -1,4 +1,4 @@
--- PickIt beyond movies: list item_kind + non-movie entities.
+-- PickIt beyond movies: list item_kind + place entities.
 -- Existing movie lists/recommendations/Movie Night remain unchanged.
 -- Safe default: all existing lists are item_kind = 'movie'.
 
@@ -13,17 +13,17 @@ alter table public.lists
 
 alter table public.lists
   add constraint lists_item_kind_check
-  check (item_kind in ('movie', 'product', 'place'));
+  check (item_kind in ('movie', 'place'));
 
 comment on column public.lists.item_kind is
   'Homogeneous item type for this list. v1: one kind per list.';
 
 -- =========================
--- entities (non-movie catalog)
+-- entities (non-movie catalog — restaurants/places)
 -- =========================
 create table if not exists public.entities (
   id text primary key,
-  kind text not null check (kind in ('product', 'place')),
+  kind text not null check (kind in ('place')),
   title text not null,
   image_url text not null default '',
   primary_url text,
@@ -69,7 +69,6 @@ create index if not exists list_entities_entity_idx
 alter table public.entities enable row level security;
 alter table public.list_entities enable row level security;
 
--- Entities: readable/writable when linked to an accessible list, or creator for insert/update.
 drop policy if exists entities_select on public.entities;
 create policy entities_select on public.entities
   for select using (
@@ -113,8 +112,6 @@ create policy entities_update on public.entities
     )
   );
 
--- Soft-delete style: allow update of deleted_at by creators / list members via update policy.
-
 drop policy if exists list_entities_all on public.list_entities;
 create policy list_entities_all on public.list_entities
   for all using (
@@ -140,7 +137,6 @@ create policy list_entities_all on public.list_entities
     )
   );
 
--- Realtime (optional, mirrors recommendations)
 do $$
 begin
   alter publication supabase_realtime add table public.entities;

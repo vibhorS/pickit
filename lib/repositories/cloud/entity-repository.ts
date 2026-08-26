@@ -4,7 +4,7 @@ import type { CloudEntity, CloudListEntity } from "@/lib/items/types";
 function mapEntity(row: Record<string, unknown>): CloudEntity {
   return {
     id: String(row.id),
-    kind: row.kind === "place" ? "place" : "product",
+    kind: "place",
     title: String(row.title ?? ""),
     imageUrl: String(row.image_url ?? ""),
     primaryUrl: (row.primary_url as string | null) ?? null,

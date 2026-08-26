@@ -19,14 +19,14 @@ import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import { useCrewStore } from "@/store/crew-store";
 import {
   EMPTY_CREATED_COLLECTIONS,
-  EMPTY_PRODUCT_ITEMS,
+  EMPTY_PLACE_ITEMS,
   useLocalCollectionStore,
 } from "@/store/local-collection-store";
 
 type DecideStep = "kind" | "list" | "context";
 
 function parseKind(value: string | null): ItemKind | null {
-  if (value === "movie" || value === "product") return value;
+  if (value === "movie" || value === "place") return value;
   return null;
 }
 
@@ -41,7 +41,7 @@ export function DecideFlow() {
   const listIdParam = searchParams.get("listId");
 
   const step: DecideStep = useMemo(() => {
-    if (kindParam === "product" && listIdParam) return "list";
+    if (kindParam === "place" && listIdParam) return "list";
     if (kindParam && listIdParam) return "context";
     if (kindParam) return "list";
     return "kind";
@@ -53,8 +53,8 @@ export function DecideFlow() {
   const collectionOverrides = useLocalCollectionStore(
     (state) => state.collectionOverrides,
   );
-  const byProductCollection = useLocalCollectionStore(
-    (state) => state.byProductCollection,
+  const byPlaceCollection = useLocalCollectionStore(
+    (state) => state.byPlaceCollection,
   );
   const memberships = useCollaborationStore((state) => state.memberships);
   const activeUserId = useCollaborationStore((state) => state.activeUserId);
@@ -96,9 +96,9 @@ export function DecideFlow() {
     });
   }, [activeUserId, allStats, collections, memberships]);
 
-  const productListCards = useMemo(() => {
+  const placeListCards = useMemo(() => {
     return collections
-      .filter((collection) => (collection.itemKind ?? "movie") === "product")
+      .filter((collection) => (collection.itemKind ?? "movie") === "place")
       .filter((collection) => {
         const collectionMemberships = memberships.filter(
           (membership) => membership.collectionId === collection.id,
@@ -111,16 +111,16 @@ export function DecideFlow() {
         );
       })
       .map((collection) => {
-        const products =
-          byProductCollection[collection.id] ?? EMPTY_PRODUCT_ITEMS;
+        const places =
+          byPlaceCollection[collection.id] ?? EMPTY_PLACE_ITEMS;
         return {
           collection,
-          products,
-          movieCount: products.length,
+          places,
+          placeCount: places.length,
         };
       })
-      .filter((card) => card.movieCount > 0);
-  }, [activeUserId, byProductCollection, collections, memberships]);
+      .filter((card) => card.placeCount > 0);
+  }, [activeUserId, byPlaceCollection, collections, memberships]);
 
   const selectedList = listIdParam
     ? collections.find((collection) => collection.id === listIdParam)
@@ -128,7 +128,7 @@ export function DecideFlow() {
 
   useEffect(() => {
     if (step !== "list" || !kindParam || !listIdParam) return;
-    if (kindParam !== "product") return;
+    if (kindParam !== "place") return;
     router.replace(`/pick?listId=${encodeURIComponent(listIdParam)}`);
   }, [kindParam, listIdParam, router, step]);
 
@@ -194,15 +194,15 @@ export function DecideFlow() {
         <div className="mt-8 flex flex-col gap-4">
           <KindCard
             emoji="🎬"
-            title="Something to watch"
+            title="Movies"
             description="Movies and shows from your saved lists"
             onClick={() => goToKind("movie")}
           />
           <KindCard
-            emoji="👟"
-            title="Something to buy"
-            description="Things you've saved for later"
-            onClick={() => goToKind("product")}
+            emoji="🍽️"
+            title="Restaurants"
+            description="Places you've saved for later"
+            onClick={() => goToKind("place")}
           />
         </div>
       </FadeIn>
@@ -251,7 +251,7 @@ export function DecideFlow() {
     );
   }
 
-  if (step === "list" && kindParam === "product") {
+  if (step === "list" && kindParam === "place") {
     return (
       <FadeIn className="mx-auto w-full max-w-4xl px-1 pb-16">
         <BackLink href="/decide" label="Back" />
@@ -259,28 +259,28 @@ export function DecideFlow() {
           Pick
         </p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-          Choose a sneaker list
+          Choose a restaurant list
         </h1>
         <p className="mt-2 text-sm text-netflix-muted">
           Tap a list to start deciding solo.
         </p>
-        {productListCards.length === 0 ? (
+        {placeListCards.length === 0 ? (
           <div className="mt-10">
             <EmptyState
-              title="No sneaker lists yet"
-              description="Save a sneaker first, then come back to decide."
-              actionHref={{ label: "Save a sneaker", href: "/save/sneaker" }}
+              title="No restaurant lists yet"
+              description="Save a restaurant first, then come back to decide."
+              actionHref={{ label: "Save a restaurant", href: "/save/restaurant" }}
             />
           </div>
         ) : (
           <div className="mt-8 flex flex-col gap-4">
-            {productListCards.map((card) => (
+            {placeListCards.map((card) => (
               <MovieNightListSelectionCard
                 key={card.collection.id}
                 collection={card.collection}
-                movieCount={card.movieCount}
-                posterUrls={card.products
-                  .map((product) => product.imageUrl)
+                movieCount={card.placeCount}
+                posterUrls={card.places
+                  .map((place) => place.imageUrl)
                   .filter((url): url is string => Boolean(url))}
                 selected={false}
                 locked={false}

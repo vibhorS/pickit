@@ -1,21 +1,30 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, MapPin } from "lucide-react";
 import type { PickableItem } from "@/lib/items/types";
-import { productAttrs } from "@/lib/items/pickable";
+import {
+  placeAttrs,
+  placeCuisineLabel,
+  placeLocality,
+} from "@/lib/items/pickable";
 
-type DecisionProductCardProps = {
+type DecisionPlaceCardProps = {
   item: PickableItem;
   compact?: boolean;
 };
 
-export function DecisionProductCard({
+export function DecisionPlaceCard({
   item,
   compact = false,
-}: DecisionProductCardProps) {
-  const attrs = productAttrs(item);
-  const brand = attrs.brand;
-  const store = attrs.store;
+}: DecisionPlaceCardProps) {
+  const attrs = placeAttrs(item);
+  const locality = placeLocality(item);
+  const cuisine = placeCuisineLabel(item);
+  const price = attrs.priceLevel || attrs.priceText;
+  const rating =
+    attrs.rating != null && attrs.rating !== ""
+      ? String(attrs.rating)
+      : undefined;
 
   return (
     <div
@@ -29,25 +38,33 @@ export function DecisionProductCard({
           <img
             src={item.imageUrl}
             alt=""
-            className="absolute inset-0 size-full object-contain p-4"
+            className="absolute inset-0 size-full object-cover"
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-6xl opacity-40">
-            👟
+            🍽️
           </div>
         )}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent px-5 pb-5 pt-16">
-          {brand ? (
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/75 to-transparent px-5 pb-5 pt-20">
+          {cuisine ? (
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/60">
-              {brand}
+              {cuisine}
             </p>
           ) : null}
           <h2 className="mt-1 text-2xl font-bold tracking-tight text-white sm:text-3xl">
             {item.title}
           </h2>
-          {store ? (
-            <p className="mt-2 text-sm text-netflix-muted">{store}</p>
+          {locality ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-netflix-muted">
+              <MapPin className="size-3.5" aria-hidden="true" />
+              {locality}
+            </p>
           ) : null}
+          {(price || rating) && (
+            <p className="mt-2 text-sm text-white/70">
+              {[price, rating ? `★ ${rating}` : null].filter(Boolean).join(" · ")}
+            </p>
+          )}
           {item.primaryUrl ? (
             <a
               href={item.primaryUrl}
@@ -58,7 +75,7 @@ export function DecisionProductCard({
               onClick={(event) => event.stopPropagation()}
             >
               <ExternalLink className="size-3.5" aria-hidden="true" />
-              Product link
+              View listing
             </a>
           ) : null}
         </div>

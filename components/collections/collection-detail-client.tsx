@@ -9,13 +9,17 @@ import { AddMovieModal } from "@/components/collections/add-movie-modal";
 import { CollectionActivity } from "@/components/collections/collection-activity";
 import { CollectionCollaborationPanel } from "@/components/collections/collection-collaboration-panel";
 import { CollectionRecommendationInsights } from "@/components/collections/collection-recommendation-insights";
-import { EditProductModal } from "@/components/collections/edit-product-modal";
+import { EditPlaceModal } from "@/components/collections/edit-place-modal";
 import { MovieGridCard } from "@/components/movie/movie-grid-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState, Toast } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
 import { useWatchProviders } from "@/hooks/use-watch-providers";
-import { productAttrs } from "@/lib/items/pickable";
+import {
+  placeAttrs,
+  placeCuisineLabel,
+  placeLocality,
+} from "@/lib/items/pickable";
 import type { PickableItem } from "@/lib/items/types";
 import { MOTION, staggerContainer } from "@/lib/motion";
 import { sourceFromMetadata } from "@/lib/recommendation-metadata";
@@ -46,7 +50,7 @@ type MovieFilter = "all" | "unrated" | "rated" | "matches";
 type PendingConfirm =
   | { type: "delete-list" }
   | { type: "remove-movie"; movie: Movie }
-  | { type: "remove-product"; item: PickableItem };
+  | { type: "remove-place"; item: PickableItem };
 
 export function CollectionDetailClient({
   collection,
@@ -63,10 +67,10 @@ export function CollectionDetailClient({
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(
     null,
   );
-  const [editingProduct, setEditingProduct] = useState<PickableItem | null>(
+  const [editingPlace, setEditingPlace] = useState<PickableItem | null>(
     null,
   );
-  const [productBusy, setProductBusy] = useState(false);
+  const [placeBusy, setPlaceBusy] = useState(false);
 
   useEffect(() => {
     if (
@@ -77,10 +81,10 @@ export function CollectionDetailClient({
   }, []);
 
   const addLocalMovie = useLocalCollectionStore((state) => state.addMovie);
-  const products = useLocalCollectionStore((state) =>
-    state.getProducts(collection.id),
+  const places = useLocalCollectionStore((state) =>
+    state.getPlaces(collection.id),
   );
-  const isProductList = (collection.itemKind ?? "movie") === "product";
+  const isPlaceList = (collection.itemKind ?? "movie") === "place";
   const createCollection = useLocalCollectionStore(
     (state) => state.createCollection,
   );
@@ -93,11 +97,11 @@ export function CollectionDetailClient({
   const removeMovie = useLocalCollectionStore(
     (state) => state.removeMovie,
   );
-  const removeProduct = useLocalCollectionStore(
-    (state) => state.removeProduct,
+  const removePlace = useLocalCollectionStore(
+    (state) => state.removePlace,
   );
-  const updateProduct = useLocalCollectionStore(
-    (state) => state.updateProduct,
+  const updatePlace = useLocalCollectionStore(
+    (state) => state.updatePlace,
   );
   const memberships = useCollaborationStore(
     (state) => state.memberships,
@@ -153,20 +157,20 @@ export function CollectionDetailClient({
     memberships,
   });
 
-  const itemCount = isProductList ? products.length : totalMovies;
-  const itemCountLabel = isProductList
+  const itemCount = isPlaceList ? places.length : totalMovies;
+  const itemCountLabel = isPlaceList
     ? itemCount === 1
       ? "1 item"
       : `${itemCount} items`
     : itemCount === 1
       ? "1 movie"
       : `${itemCount} movies`;
-  const listKindLabel = isProductList ? "Sneaker list" : "Movie list";
-  const decideHref = isProductList
+  const listKindLabel = isPlaceList ? "Restaurant list" : "Movie list";
+  const decideHref = isPlaceList
     ? `/pick?listId=${encodeURIComponent(collection.id)}`
     : `/decide?kind=movie&listId=${encodeURIComponent(collection.id)}`;
-  const addHref = isProductList
-    ? `/save/sneaker?listId=${encodeURIComponent(collection.id)}`
+  const addHref = isPlaceList
+    ? `/save/restaurant?listId=${encodeURIComponent(collection.id)}`
     : undefined;
 
   async function handleDuplicateList() {
@@ -217,8 +221,8 @@ export function CollectionDetailClient({
 
   const description =
     collection.description?.trim() ||
-    (isProductList
-      ? "Products you saved to decide on later."
+    (isPlaceList
+      ? "Places you saved to decide on later."
       : "A list of recommendations waiting to be decided.");
 
   useEffect(() => {
@@ -228,9 +232,9 @@ export function CollectionDetailClient({
   }, [toastMessage]);
 
   useEffect(() => {
-    if (!collection.id || isProductList) return;
+    if (!collection.id || isPlaceList) return;
     router.prefetch(`/rate/${collection.id}`);
-  }, [collection.id, isProductList, router]);
+  }, [collection.id, isPlaceList, router]);
 
   function handleAddMovie(
     movie: Movie,
@@ -286,32 +290,35 @@ export function CollectionDetailClient({
     setToastMessage(`Removed ${movie.title}`);
   }
 
-  function handleRemoveProduct(item: PickableItem) {
-    removeProduct(collection.id, item.id);
+  function handleRemovePlace(item: PickableItem) {
+    removePlace(collection.id, item.id);
     setToastMessage(`Removed ${item.title}`);
   }
 
-  async function handleSaveProduct(values: {
+  async function handleSavePlace(values: {
     title: string;
-    productUrl: string;
+    sourceUrl?: string;
     imageUrl?: string;
-    brand?: string;
-    store?: string;
+    locality?: string;
+    address?: string;
+    cuisine?: string;
+    priceLevel?: string;
+    rating?: string | number;
   }) {
-    if (!editingProduct) return;
-    setProductBusy(true);
-    const result = await updateProduct(
+    if (!editingPlace) return;
+    setPlaceBusy(true);
+    const result = await updatePlace(
       collection.id,
-      editingProduct.id,
+      editingPlace.id,
       values,
     );
-    setProductBusy(false);
+    setPlaceBusy(false);
     if (!result.ok) {
-      setToastMessage(result.error ?? "Could not update item.");
+      setToastMessage(result.error ?? "Could not update restaurant.");
       return;
     }
-    setEditingProduct(null);
-    setToastMessage("Item updated");
+    setEditingPlace(null);
+    setToastMessage("Restaurant updated");
   }
 
   function handleOpenMovie(movie: Movie) {
@@ -396,7 +403,7 @@ export function CollectionDetailClient({
               <p className="max-w-lg text-sm leading-relaxed text-netflix-muted/80 sm:text-[0.9375rem]">
                 {description}
               </p>
-              {!isProductList && totalMovies > 0 && (
+              {!isPlaceList && totalMovies > 0 && (
                 <p className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-3 py-1 text-xs font-medium text-white">
                   <span aria-hidden="true">{stats.readinessEmoji}</span>
                   {stats.readinessLabel}
@@ -445,14 +452,14 @@ export function CollectionDetailClient({
         <CollectionCollaborationPanel collectionId={collection.id} />
         <CollectionActivity collectionId={collection.id} />
 
-        {!isProductList && (
+        {!isPlaceList && (
           <div className="mt-8 max-w-4xl">
             <CollectionRecommendationInsights items={items} />
           </div>
         )}
 
         <div className="mt-12 flex flex-wrap items-center gap-3">
-          {isProductList ? (
+          {isPlaceList ? (
             <Link href={addHref!} className="btn-primary inline-flex items-center gap-2">
               <Plus className="size-4" aria-hidden="true" strokeWidth={2} />
               Add item
@@ -472,7 +479,7 @@ export function CollectionDetailClient({
               Decide
             </Link>
           )}
-          {!isProductList && totalMovies > 0 && (
+          {!isPlaceList && totalMovies > 0 && (
             <Link
               href={`/rate/${collection.id}`}
               prefetch
@@ -481,7 +488,7 @@ export function CollectionDetailClient({
               Rate Movies
             </Link>
           )}
-          {!isProductList && canDuplicate && (
+          {!isPlaceList && canDuplicate && (
             <button
               type="button"
               onClick={() => void handleDuplicateList()}
@@ -502,14 +509,14 @@ export function CollectionDetailClient({
           )}
         </div>
 
-        {isProductList ? (
+        {isPlaceList ? (
           itemCount === 0 ? (
             <EmptyState
-              icon={<span className="text-3xl">👟</span>}
-              title="This list is waiting for its first item."
-              description="Paste a product URL to save something you're considering."
+              icon={<span className="text-3xl">🍽️</span>}
+              title="This list is waiting for its first restaurant."
+              description="Save a place you've been meaning to try."
               actionHref={{
-                label: "Add your first item",
+                label: "Add your first restaurant",
                 href: addHref!,
               }}
             />
@@ -521,8 +528,10 @@ export function CollectionDetailClient({
                 animate="animate"
                 className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
               >
-                {products.map((item) => {
-                  const attrs = productAttrs(item);
+                {places.map((item) => {
+                  const attrs = placeAttrs(item);
+                  const cuisine = placeCuisineLabel(item);
+                  const locality = placeLocality(item);
                   return (
                     <div
                       key={item.id}
@@ -532,7 +541,7 @@ export function CollectionDetailClient({
                         <div className="absolute right-2 top-2 z-20 flex gap-1">
                           <button
                             type="button"
-                            onClick={() => setEditingProduct(item)}
+                            onClick={() => setEditingPlace(item)}
                             aria-label={`Edit ${item.title}`}
                             className="grid size-9 place-items-center rounded-full bg-black/85 text-netflix-muted shadow-lg transition hover:text-white"
                           >
@@ -542,7 +551,7 @@ export function CollectionDetailClient({
                             type="button"
                             onClick={() =>
                               setPendingConfirm({
-                                type: "remove-product",
+                                type: "remove-place",
                                 item,
                               })
                             }
@@ -553,32 +562,39 @@ export function CollectionDetailClient({
                           </button>
                         </div>
                       )}
-                      <div className="aspect-square bg-black/30">
+                      <div className="aspect-[4/3] bg-black/30">
                         {item.imageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={item.imageUrl}
                             alt=""
-                            className="size-full object-contain p-4"
+                            className="size-full object-cover"
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-4xl opacity-40">
-                            👟
+                            🍽️
                           </div>
                         )}
                       </div>
                       <div className="p-4">
                         <p className="font-semibold text-white">{item.title}</p>
-                        {attrs.brand ? (
+                        {cuisine ? (
                           <p className="mt-1 text-sm text-netflix-muted">
-                            {attrs.brand}
+                            {cuisine}
                           </p>
                         ) : null}
-                        {attrs.store ? (
+                        {locality ? (
                           <p className="mt-1 text-xs text-netflix-muted">
-                            {attrs.store}
+                            {locality}
                           </p>
                         ) : null}
+                        {(attrs.priceLevel || attrs.rating != null) && (
+                          <p className="mt-2 text-xs text-white/70">
+                            {[attrs.priceLevel, attrs.rating != null ? `★ ${attrs.rating}` : null]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
                         {item.primaryUrl ? (
                           <a
                             href={item.primaryUrl}
@@ -586,7 +602,7 @@ export function CollectionDetailClient({
                             rel="noreferrer"
                             className="mt-3 inline-flex items-center gap-1 text-xs text-netflix-muted hover:text-white"
                           >
-                            View product
+                            View listing
                             <ExternalLink className="size-3" aria-hidden="true" />
                           </a>
                         ) : null}
@@ -728,12 +744,12 @@ export function CollectionDetailClient({
         onAdd={handleAddMovie}
       />
 
-      <EditProductModal
-        open={Boolean(editingProduct)}
-        item={editingProduct}
-        busy={productBusy}
-        onClose={() => setEditingProduct(null)}
-        onSave={(values) => void handleSaveProduct(values)}
+      <EditPlaceModal
+        open={Boolean(editingPlace)}
+        item={editingPlace}
+        busy={placeBusy}
+        onClose={() => setEditingPlace(null)}
+        onSave={(values) => void handleSavePlace(values)}
       />
 
       <ConfirmDialog
@@ -769,10 +785,10 @@ export function CollectionDetailClient({
       />
 
       <ConfirmDialog
-        open={pendingConfirm?.type === "remove-product"}
+        open={pendingConfirm?.type === "remove-place"}
         title="Remove from list?"
         description={
-          pendingConfirm?.type === "remove-product"
+          pendingConfirm?.type === "remove-place"
             ? `Remove ${pendingConfirm.item.title} from this list?`
             : ""
         }
@@ -780,8 +796,8 @@ export function CollectionDetailClient({
         destructive
         onCancel={() => setPendingConfirm(null)}
         onConfirm={() => {
-          if (pendingConfirm?.type === "remove-product") {
-            handleRemoveProduct(pendingConfirm.item);
+          if (pendingConfirm?.type === "remove-place") {
+            handleRemovePlace(pendingConfirm.item);
           }
           setPendingConfirm(null);
         }}

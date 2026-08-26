@@ -56,18 +56,18 @@ export function NewListDialog({ open, onClose, onCreate }: NewListDialogProps) {
           </button>
           <button
             type="button"
-            onClick={() => onCreate("product")}
+            onClick={() => onCreate("place")}
             className="flex min-h-14 items-center gap-3 rounded-2xl bg-white/[0.05] px-4 py-3 text-left transition hover:bg-white/[0.08]"
           >
             <span className="text-2xl" aria-hidden="true">
-              👟
+              🍽️
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-base font-semibold text-white">
-                Sneaker list
+                Restaurant list
               </span>
               <span className="block text-xs text-netflix-muted">
-                Products you&apos;re considering
+                Places you want to try
               </span>
             </span>
             <ArrowRight className="size-4 text-netflix-muted" />

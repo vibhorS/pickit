@@ -1,5 +1,5 @@
 import type { CollectionMovie } from "@/lib/services/movie-service";
-import type { ItemKind, PickableItem, ProductAttrs } from "@/lib/items/types";
+import type { ItemKind, PickableItem, PlaceAttrs } from "@/lib/items/types";
 import type { Movie } from "@/lib/types";
 
 export function movieToPickable(item: CollectionMovie): PickableItem {
@@ -29,14 +29,32 @@ export function pickableToMovieStub(item: PickableItem): Movie | null {
   };
 }
 
-export function productAttrs(item: PickableItem): ProductAttrs {
-  return (item.attrs ?? {}) as ProductAttrs;
+export function placeAttrs(item: PickableItem): PlaceAttrs {
+  return (item.attrs ?? {}) as PlaceAttrs;
 }
 
 export function positiveChoiceLabel(kind: ItemKind): string {
-  return kind === "movie" ? "Watch" : "Want";
+  if (kind === "place") return "Eat here";
+  return "Watch";
 }
 
-export function passChoiceLabel(_kind: ItemKind): string {
+export function passChoiceLabel(kind: ItemKind): string {
+  if (kind === "place") return "Not tonight";
   return "Pass";
+}
+
+export function supportsMaybeChoice(kind: ItemKind): boolean {
+  return kind === "movie";
+}
+
+export function placeLocality(item: PickableItem): string | undefined {
+  const attrs = placeAttrs(item);
+  return attrs.locality || attrs.address;
+}
+
+export function placeCuisineLabel(item: PickableItem): string | undefined {
+  const attrs = placeAttrs(item);
+  if (attrs.cuisine) return attrs.cuisine;
+  if (attrs.cuisines?.length) return attrs.cuisines.join(" · ");
+  return undefined;
 }

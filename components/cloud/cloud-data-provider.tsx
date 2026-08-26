@@ -239,7 +239,7 @@ function mergeCloudSnapshot(userId: string, snapshot: CloudSnapshot) {
   const localState = useLocalCollectionStore.getState();
   const localCollections = localState.createdCollections;
   const localByCollection = localState.byCollection;
-  const localByProduct = localState.byProductCollection;
+  const localByPlace = localState.byPlaceCollection;
   const localCaptures = localState.captures;
 
   useVoteStore.getState().mergeVotes(snapshot.votes);
@@ -294,26 +294,26 @@ function mergeCloudSnapshot(userId: string, snapshot: CloudSnapshot) {
     }
   }
 
-  const mergedByProduct: Record<string, import("@/lib/items/types").PickableItem[]> =
+  const mergedByPlace: Record<string, import("@/lib/items/types").PickableItem[]> =
     {};
-  const productCollectionIds = new Set([
-    ...Object.keys(localByProduct ?? {}),
-    ...Object.keys(snapshot.byProductCollection ?? {}),
+  const placeCollectionIds = new Set([
+    ...Object.keys(localByPlace ?? {}),
+    ...Object.keys(snapshot.byPlaceCollection ?? {}),
   ]);
-  for (const collectionId of productCollectionIds) {
-    const cloudItems = snapshot.byProductCollection?.[collectionId] ?? [];
-    const localItems = localByProduct?.[collectionId] ?? [];
+  for (const collectionId of placeCollectionIds) {
+    const cloudItems = snapshot.byPlaceCollection?.[collectionId] ?? [];
+    const localItems = localByPlace?.[collectionId] ?? [];
     const byId = new Map<string, (typeof cloudItems)[number]>();
     for (const item of localItems) byId.set(item.id, item);
     for (const item of cloudItems) byId.set(item.id, item);
     const merged = Array.from(byId.values());
-    if (merged.length > 0) mergedByProduct[collectionId] = merged;
+    if (merged.length > 0) mergedByPlace[collectionId] = merged;
   }
 
   useLocalCollectionStore.setState({
     createdCollections: mergedCollections,
     byCollection: mergedByCollection,
-    byProductCollection: mergedByProduct,
+    byPlaceCollection: mergedByPlace,
     captures: localCaptures,
   });
 

@@ -18,24 +18,24 @@ type CollectionCardProps = {
 };
 
 export function CollectionCard({ collection }: CollectionCardProps) {
-  const isProductList = (collection.itemKind ?? "movie") === "product";
+  const isPlaceList = (collection.itemKind ?? "movie") === "place";
   const stats = useCollectionStats(collection.id);
-  const products = useLocalCollectionStore((state) =>
-    state.getProducts(collection.id),
+  const places = useLocalCollectionStore((state) =>
+    state.getPlaces(collection.id),
   );
-  const itemCount = isProductList ? products.length : stats.totalMovies;
-  const itemLabel = isProductList
+  const itemCount = isPlaceList ? places.length : stats.totalMovies;
+  const itemLabel = isPlaceList
     ? itemCount === 1
-      ? "1 item"
-      : `${itemCount} items`
+      ? "1 place"
+      : `${itemCount} places`
     : itemCount === 1
       ? "1 movie"
       : `${itemCount} movies`;
   const localItems = useLocalCollectionStore(
     (state) => state.byCollection[collection.id] ?? EMPTY_LOCAL_ITEMS,
   );
-  const posterUrls = isProductList
-    ? products
+  const posterUrls = isPlaceList
+    ? places
         .map((item) => item.imageUrl)
         .filter((url) => Boolean(url))
         .slice(0, 3)
@@ -94,7 +94,7 @@ export function CollectionCard({ collection }: CollectionCardProps) {
                     src={posterUrls[index]}
                     alt=""
                     className={`h-full w-full ${
-                      isProductList ? "object-contain p-1" : "object-cover"
+                      isPlaceList ? "object-cover" : "object-cover"
                     }`}
                   />
                 ) : (
@@ -117,10 +117,8 @@ export function CollectionCard({ collection }: CollectionCardProps) {
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-white/5 pt-3 text-xs">
-          {isProductList ? (
-            <span className="font-medium text-netflix-muted">
-              {collection.itemKind === "product" ? "Sneaker list" : "List"}
-            </span>
+          {isPlaceList ? (
+            <span className="font-medium text-netflix-muted">Restaurant list</span>
           ) : (
             <>
               <span className="inline-flex items-center gap-1.5 font-medium text-white">
