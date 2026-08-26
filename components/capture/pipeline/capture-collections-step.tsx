@@ -2,6 +2,9 @@
 
 import { Check, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { InlineCreateListForm } from "@/components/collections/inline-create-list-form";
+import type { ListScope } from "@/lib/collections/list-scope";
+import type { ItemKind } from "@/lib/items/types";
 import type { Collection } from "@/lib/types";
 import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import { resolveCollectionCatalog } from "@/lib/collections/resolve-catalog";
@@ -48,8 +51,6 @@ export function CaptureCollectionsStep({
     (state) => state.activeUserId,
   );
   const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newEmoji, setNewEmoji] = useState("🎬");
 
   const collections = useMemo(
     () => {
@@ -111,11 +112,19 @@ export function CaptureCollectionsStep({
     );
   }
 
-  function handleCreate() {
-    const collection = createCollection(newName, newEmoji);
+  function handleCreate(input: {
+    name: string;
+    emoji: string;
+    scope: ListScope;
+    itemKind: ItemKind;
+  }) {
+    const collection = createCollection({
+      name: input.name,
+      emoji: input.emoji,
+      itemKind: input.itemKind,
+      scope: input.scope,
+    });
     onChange([...selectedIds, collection.id]);
-    setNewName("");
-    setNewEmoji("🎬");
     setCreating(false);
   }
 
@@ -181,45 +190,12 @@ export function CaptureCollectionsStep({
 
       <div className="mt-3">
         {creating ? (
-          <div className="rounded-2xl bg-white/[0.035] p-4">
-            <p className="text-sm font-semibold text-white">
-              Create list
-            </p>
-            <div className="mt-3 flex gap-2">
-              <input
-                value={newEmoji}
-                onChange={(event) =>
-                  setNewEmoji(event.target.value.slice(0, 4))
-                }
-                aria-label="List emoji"
-                className="w-14 rounded-xl bg-black/30 px-2 py-2.5 text-center text-lg outline-none focus:ring-2 focus:ring-netflix-red/50"
-              />
-              <input
-                value={newName}
-                onChange={(event) => setNewName(event.target.value)}
-                placeholder="List name"
-                aria-label="List name"
-                className="min-w-0 flex-1 rounded-xl bg-black/30 px-3 py-2.5 text-sm outline-none placeholder:text-netflix-muted focus:ring-2 focus:ring-netflix-red/50"
-              />
-            </div>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                className="btn-ghost flex-1"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={!newName.trim()}
-                onClick={handleCreate}
-                className="btn-secondary flex-1"
-              >
-                Create
-              </button>
-            </div>
-          </div>
+          <InlineCreateListForm
+            itemKind="movie"
+            defaultName="New List"
+            onCreate={handleCreate}
+            onCancel={() => setCreating(false)}
+          />
         ) : (
           <button
             type="button"

@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import type { Collection } from "@/lib/types";
+import { listScopeLabel } from "@/lib/collections/list-scope";
 import { getCollectionSharingState } from "@/lib/collaboration";
 import { Badge } from "@/components/ui/badge";
 import { MOTION } from "@/lib/motion";
 import { useCollaborationStore } from "@/store/collaboration-store";
+import { useCrewStore } from "@/store/crew-store";
 import { useCollectionStats } from "@/store/collection-stats-selector";
 import {
   useLocalCollectionStore,
@@ -49,20 +51,24 @@ export function CollectionCard({ collection }: CollectionCardProps) {
   const invitations = useCollaborationStore(
     (state) => state.invitations,
   );
+  const crew = useCrewStore((state) => state.crew);
+  const scopeLabel = listScopeLabel(collection, crew?.name);
   const sharingState = getCollectionSharingState(
     collection.id,
     memberships,
     invitations,
   );
   const sharingLabel =
-    sharingState === "connected"
-      ? "Connected"
-      : sharingState === "invitation-pending"
-        ? "Invitation Pending"
-        : "Not Shared";
+    collection.householdId
+      ? scopeLabel
+      : sharingState === "connected"
+        ? "Connected"
+        : sharingState === "invitation-pending"
+          ? "Invitation Pending"
+          : scopeLabel;
 
   const sharingTone =
-    sharingState === "connected"
+    collection.householdId || sharingState === "connected"
       ? "accent"
       : sharingState === "invitation-pending"
         ? "warning"

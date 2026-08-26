@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Library, Plus } from "lucide-react";
 import { CollectionCard } from "@/components/collections/collection-card";
+import { CreateListFormDialog } from "@/components/collections/create-list-form-dialog";
 import { NewListDialog } from "@/components/collections/new-list-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -25,6 +26,7 @@ export function CollectionsClient({
   const router = useRouter();
   const [hydrated, setHydrated] = useState(false);
   const [newListOpen, setNewListOpen] = useState(false);
+  const [createKind, setCreateKind] = useState<ItemKind | null>(null);
   const createdCollections = useLocalCollectionStore(
     (state) => state.createdCollections,
   );
@@ -82,18 +84,24 @@ export function CollectionsClient({
     seedCollections,
   ]);
 
-  function handleCreateList(kind: ItemKind) {
+  function handlePickKind(kind: ItemKind) {
     setNewListOpen(false);
-    if (kind === "place") {
-      const created = createCollection({
-        name: "Restaurants to Try",
-        emoji: "🍽️",
-        itemKind: "place",
-      });
-      router.push(`/collection/${created.id}`);
-      return;
-    }
-    const created = createCollection("New List");
+    setCreateKind(kind);
+  }
+
+  function handleCreateList(input: {
+    name: string;
+    emoji: string;
+    scope: "personal" | "shared";
+    itemKind: ItemKind;
+  }) {
+    const created = createCollection({
+      name: input.name,
+      emoji: input.emoji,
+      itemKind: input.itemKind,
+      scope: input.scope,
+    });
+    setCreateKind(null);
     router.push(`/collection/${created.id}`);
   }
 
@@ -161,8 +169,16 @@ export function CollectionsClient({
       <NewListDialog
         open={newListOpen}
         onClose={() => setNewListOpen(false)}
-        onCreate={handleCreateList}
+        onCreate={handlePickKind}
       />
+      {createKind ? (
+        <CreateListFormDialog
+          open
+          itemKind={createKind}
+          onClose={() => setCreateKind(null)}
+          onCreate={handleCreateList}
+        />
+      ) : null}
     </FadeIn>
   );
 }

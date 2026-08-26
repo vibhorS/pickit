@@ -15,6 +15,10 @@ import type {
   RecommendationMetadata,
   RecommendationSource,
 } from "@/lib/types";
+import {
+  resolveListCrewId,
+  type ListScope,
+} from "@/lib/collections/list-scope";
 import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCrewStore } from "@/store/crew-store";
 
@@ -50,6 +54,8 @@ export type CreateCollectionInput = {
   name: string;
   emoji?: string;
   itemKind?: ItemKind;
+  /** Personal (default) or shared with the active crew. */
+  scope?: ListScope;
 };
 
 type LocalCollectionStore = {
@@ -99,6 +105,7 @@ type LocalCollectionStore = {
     emoji?: string,
   ) => void;
   deleteCollection: (collectionId: string) => void;
+  setCollectionScope: (collectionId: string, scope: ListScope) => void;
   removeMovie: (collectionId: string, movieId: string) => void;
   removePlace: (collectionId: string, placeId: string) => void;
   updatePlace: (
@@ -454,11 +461,13 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
             ? { name: nameOrInput, emoji: emojiArg }
             : nameOrInput;
         const itemKind: ItemKind = input.itemKind ?? "movie";
+        const scope: ListScope = input.scope ?? "personal";
         const trimmed = input.name.trim();
         const collaboration = useCollaborationStore.getState();
         const now = new Date().toISOString();
         const ownerId = collaboration.activeUserId;
-        const crewId = useCrewStore.getState().crew?.id ?? null;
+        const activeCrewId = useCrewStore.getState().crew?.id ?? null;
+        const crewId = resolveListCrewId(scope, activeCrewId);
         const emoji =
           (input.emoji?.trim() || defaultEmojiForKind(itemKind)).trim() ||
           defaultEmojiForKind(itemKind);
@@ -486,7 +495,7 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
         }));
         collaboration.ensureOwner(collection.id);
         const crewMembers = useCrewStore.getState().members;
-        if (crewId && crewMembers.length) {
+        if (scope === "shared" && crewId && crewMembers.length) {
           useCollaborationStore.setState((state) => ({
             memberships: [
               ...state.memberships.filter(
@@ -715,15 +724,138 @@ export const useLocalCollectionStore = create<LocalCollectionStore>()(
         if (!collectionId || !canDeleteCollection(collectionId)) {
           return;
         }
-        set((state) => ({
-          collectionOverrides: {
-            ...state.collectionOverrides,
-            [collectionId]: {
-              ...state.collectionOverrides[collectionId],
-              deleted: true,
+        const ownerId = useCollaborationStore.getState().activeUserId;
+        set((state) => {
+          const { [collectionId]: _movies, ...byCollection } =
+            state.byCollection;
+          const { [collectionId]: _places, ...byPlaceCollection } =
+            state.byPlaceCollection;
+          return {
+            byCollection,
+            byPlaceCollection,
+            collectionOverrides: {
+              ...state.collectionOverrides,
+              [collectionId]: {
+                ...state.collectionOverrides[collectionId],
+                deleted: true,
+              },
             },
-          },
+          };
+        });
+        useCollaborationStore.setState((state) => ({
+          memberships: state.memberships.filter(
+            (membership) => membership.collectionId !== collectionId,
+          ),
+          invitations: state.invitations.filter(
+            (invitation) => invitation.collectionId !== collectionId,
+          ),
         }));
+        void import("@/lib/supabase/client").then(({ isSupabaseConfigured }) => {
+          if (!isSupabaseConfigured()) return;
+          void import("@/lib/repositories/cloud").then(
+            ({ getCloudRepositories }) => {
+              void getCloudRepositories()
+                .lists.softDelete(collectionId, ownerId)
+                .catch(() => {
+                  /* local delete still applied */
+                });
+            },
+          );
+        });
+      },
+
+      setCollectionScope: (collectionId, scope) => {
+        if (!collectionId || !canEditCollection(collectionId)) {
+          return;
+        }
+        const ownerId = useCollaborationStore.getState().activeUserId;
+        const activeCrewId = useCrewStore.getState().crew?.id ?? null;
+        const crewId = resolveListCrewId(scope, activeCrewId);
+        const crewMembers = useCrewStore.getState().members;
+        const now = new Date().toISOString();
+
+        set((state) => ({
+          createdCollections: state.createdCollections.map((collection) =>
+            collection.id === collectionId
+              ? {
+                  ...collection,
+                  householdId: crewId,
+                  updatedAt: now,
+                  updatedBy: ownerId,
+                }
+              : collection,
+          ),
+        }));
+
+        useCollaborationStore.setState((state) => {
+          const without = state.memberships.filter(
+            (membership) => membership.collectionId !== collectionId,
+          );
+          if (scope === "personal" || !crewId) {
+            const ownerMembership = state.memberships.find(
+              (membership) =>
+                membership.collectionId === collectionId &&
+                membership.userId === ownerId,
+            ) ?? {
+              id: `membership-${collectionId}-${ownerId}`,
+              collectionId,
+              userId: ownerId,
+              role: "owner" as const,
+              joinedAt: now,
+            };
+            return {
+              memberships: [...without, ownerMembership],
+            };
+          }
+          return {
+            memberships: [
+              ...without,
+              ...crewMembers.map((member) => ({
+                id: `membership-${collectionId}-${member.userId}`,
+                collectionId,
+                userId: member.userId,
+                role:
+                  member.role === "owner" && member.userId === ownerId
+                    ? ("owner" as const)
+                    : ("member" as const),
+                joinedAt: member.joinedAt,
+              })),
+            ],
+          };
+        });
+
+        void import("@/lib/supabase/client").then(({ isSupabaseConfigured }) => {
+          if (!isSupabaseConfigured()) return;
+          void import("@/lib/sync/cloud-sync-engine").then(
+            async ({ cloudSyncEngine }) => {
+              const collection = get().createdCollections.find(
+                (entry) => entry.id === collectionId,
+              );
+              if (!collection) return;
+              const list = {
+                id: collection.id,
+                ownerId: collection.ownerId ?? ownerId,
+                crewId,
+                name: collection.name,
+                emoji: collection.emoji,
+                description: collection.description ?? null,
+                itemKind: collection.itemKind ?? "movie",
+                archivedAt: collection.archivedAt ?? null,
+                createdBy: collection.createdBy ?? ownerId,
+                updatedBy: ownerId,
+                createdAt: collection.createdAt ?? now,
+                updatedAt: now,
+                deletedAt: collection.deletedAt ?? null,
+              };
+              await cloudSyncEngine.enqueue({
+                entityType: "collection",
+                entityId: list.id,
+                operation: "upsert",
+                payload: list,
+              });
+            },
+          );
+        });
       },
 
       removeMovie: (collectionId, movieId) => {

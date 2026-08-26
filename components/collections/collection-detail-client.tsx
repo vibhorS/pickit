@@ -175,10 +175,12 @@ export function CollectionDetailClient({
 
   async function handleDuplicateList() {
     if (!canDuplicate) return;
-    const copy = createCollection(
-      `${collection.name} Copy`,
-      collection.emoji,
-    );
+    const copy = createCollection({
+      name: `${collection.name} Copy`,
+      emoji: collection.emoji,
+      itemKind: collection.itemKind,
+      scope: collection.householdId ? "shared" : "personal",
+    });
     for (const item of items) {
       addLocalMovie(
         copy.id,
@@ -449,7 +451,10 @@ export function CollectionDetailClient({
           )}
         </header>
 
-        <CollectionCollaborationPanel collectionId={collection.id} />
+        <CollectionCollaborationPanel
+          collection={collection}
+          canManage={canManage}
+        />
         <CollectionActivity collectionId={collection.id} />
 
         {!isPlaceList && (

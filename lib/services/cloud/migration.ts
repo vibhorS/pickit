@@ -355,23 +355,13 @@ export async function loadCloudSnapshot(userId: string): Promise<{
     ? await repos.lists.listForCrew(crewId)
     : await repos.lists.listForOwner(userId);
 
-  // Include any orphan owned lists not yet attached
+  // Include personal lists owned by the user (do not auto-attach to crew).
   if (crewId) {
     const owned = await repos.lists.listForOwner(userId);
     const ids = new Set(lists.map((list) => list.id));
     for (const list of owned) {
       if (!ids.has(list.id)) {
-        if (!list.crewId) {
-          const attached = await repos.lists.upsert({
-            ...list,
-            crewId,
-            updatedAt: new Date().toISOString(),
-            updatedBy: userId,
-          });
-          lists.push(attached);
-        } else {
-          lists.push(list);
-        }
+        lists.push(list);
       }
     }
   }
