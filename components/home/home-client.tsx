@@ -1,7 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Camera, Popcorn, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  Popcorn,
+  User,
+  Users,
+  UserRound,
+} from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -17,12 +24,15 @@ import { useCollaborationStore } from "@/store/collaboration-store";
 import { useCollectionStatsList } from "@/store/collection-stats-selector";
 import { useCrewStore } from "@/store/crew-store";
 
+type DecideStep = "idle" | "context";
+
 export function HomeClient() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const profile = useAuthStore((state) => state.profile);
   const crew = useCrewStore((state) => state.crew);
-  const [enteringPickMode, setEnteringPickMode] = useState(false);
+  const [decideStep, setDecideStep] = useState<DecideStep>("idle");
+  const [navigating, setNavigating] = useState<"solo" | "crew" | null>(null);
   const seedCollections = isSupabaseConfigured()
     ? []
     : collectionService.getAll();
@@ -68,18 +78,34 @@ export function HomeClient() {
     recentCollections.map((entry) => entry.id),
   );
 
-  function enterPickMode() {
-    if (enteringPickMode) return;
-    analytics.track("movie_night_started", { entry: "home_cta" });
-    setEnteringPickMode(true);
-    const delay = reduceMotion ? 0 : 650;
+  function openDecide() {
+    analytics.track("decide_opened", { entry: "home" });
+    setDecideStep("context");
+  }
+
+  function goSolo() {
+    if (navigating) return;
+    analytics.track("decide_context_selected", { context: "solo" });
+    setNavigating("solo");
+    const delay = reduceMotion ? 0 : 400;
+    window.setTimeout(() => router.push("/pick"), delay);
+  }
+
+  function goCrew() {
+    if (navigating) return;
+    analytics.track("decide_context_selected", {
+      context: "crew",
+      crewId: crew?.id ?? null,
+    });
+    setNavigating("crew");
+    const delay = reduceMotion ? 0 : 400;
     window.setTimeout(() => router.push("/movie-night"), delay);
   }
 
   return (
     <motion.div
       animate={{
-        scale: enteringPickMode && !reduceMotion ? 0.975 : 1,
+        scale: navigating && !reduceMotion ? 0.975 : 1,
       }}
       transition={{ duration: MOTION.durationSlow, ease: MOTION.ease }}
       className="mx-auto flex min-h-[75vh] w-full max-w-xl flex-col px-1 pb-8"
@@ -115,7 +141,11 @@ export function HomeClient() {
                   {profile.displayName.slice(0, 1).toUpperCase()}
                 </span>
               ) : (
-                <UserRound className="size-5" strokeWidth={1.8} aria-hidden="true" />
+                <UserRound
+                  className="size-5"
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
               )}
             </Link>
           </div>
@@ -123,42 +153,46 @@ export function HomeClient() {
             What should we watch tonight?
           </h1>
           <p className="mt-4 max-w-md text-base leading-relaxed text-netflix-muted">
-            Private decisions. Shared outcome.
+            Save freely. Decide when you&apos;re ready.
           </p>
 
-          <button
-            type="button"
-            onClick={enterPickMode}
-            disabled={enteringPickMode}
-            className="btn-primary mt-8 inline-flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-7 py-3 text-base shadow-[var(--shadow-elevated)]"
-          >
-            <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-              <Popcorn className="size-5" aria-hidden="true" />
-              PickIt
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </span>
-            {crew?.name ? (
-              <span className="text-[0.7rem] font-medium tracking-wide text-white/70">
-                {crew.name}
+          <div className="mt-8 grid gap-3">
+            <button
+              type="button"
+              onClick={openDecide}
+              disabled={Boolean(navigating)}
+              className="btn-primary inline-flex min-h-14 w-full flex-col items-center justify-center gap-0.5 px-7 py-3 text-base shadow-[var(--shadow-elevated)]"
+            >
+              <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+                <Popcorn className="size-5" aria-hidden="true" />
+                Decide
+                <ArrowRight className="size-4" aria-hidden="true" />
               </span>
-            ) : null}
-          </button>
+              {crew?.name ? (
+                <span className="text-[0.7rem] font-medium tracking-wide text-white/70">
+                  Alone or with {crew.name}
+                </span>
+              ) : (
+                <span className="text-[0.7rem] font-medium tracking-wide text-white/70">
+                  Alone or with your crew
+                </span>
+              )}
+            </button>
 
-          <div className="mt-4">
             <Link
               href="/capture"
               prefetch
               className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm font-medium text-white/90 transition hover:bg-white/[0.06]"
             >
               <Camera className="size-4 text-netflix-red" aria-hidden="true" />
-              Capture Recommendation
+              Save
             </Link>
           </div>
 
           <section className="mt-8">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-netflix-red">
-                Recent Collections
+                Recent lists
               </p>
               <Link
                 href="/collections"
@@ -171,8 +205,7 @@ export function HomeClient() {
             <div className="mt-3 space-y-3">
               {recentCollections.length === 0 ? (
                 <p className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-4 text-sm text-netflix-muted">
-                  No collections yet. Capture a screenshot to start your first
-                  one.
+                  No lists yet. Save a recommendation to start.
                 </p>
               ) : (
                 recentCollections.map((collection, index) => {
@@ -193,17 +226,10 @@ export function HomeClient() {
                         </p>
                       </div>
                       <p className="mt-2 text-sm text-netflix-muted">
-                        {movieCount} movies · {stat?.mutualMatches ?? 0} mutual
-                        matches
+                        {movieCount === 1
+                          ? "1 movie"
+                          : `${movieCount} movies`}
                       </p>
-                      <div className="mt-3 h-2 rounded-full bg-white/[0.08]">
-                        <div
-                          className="h-full rounded-full bg-netflix-red"
-                          style={{
-                            width: `${Math.max(8, stat?.completionPercent ?? 0)}%`,
-                          }}
-                        />
-                      </div>
                     </Link>
                   );
                 })
@@ -214,27 +240,91 @@ export function HomeClient() {
       </FadeIn>
 
       <AnimatePresence>
-        {enteringPickMode && (
+        {decideStep === "context" ? (
           <motion.div
-            className="fixed inset-0 z-50 grid place-items-center bg-black/80 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-10 backdrop-blur-md sm:items-center sm:pb-10"
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.45 }}
+            transition={{ duration: reduceMotion ? 0 : 0.25 }}
+            onClick={() => {
+              if (!navigating) setDecideStep("idle");
+            }}
           >
-            <div className="text-center">
-              <p
-                className={`text-5xl ${reduceMotion ? "" : "animate-bounce"}`}
-                aria-hidden="true"
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="decide-context-title"
+              initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: 16 }}
+              transition={{ duration: reduceMotion ? 0 : 0.28, ease: MOTION.ease }}
+              className="w-full max-w-md rounded-3xl border border-white/10 bg-netflix-surface p-6 shadow-[var(--shadow-elevated)]"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-netflix-red">
+                Decide
+              </p>
+              <h2
+                id="decide-context-title"
+                className="mt-3 text-2xl font-bold tracking-tight text-white"
               >
-                🍿
-              </p>
-              <p className="mt-5 text-sm font-semibold uppercase tracking-[0.24em] text-white/70">
-                Entering Pick Mode
-              </p>
-            </div>
+                How are we picking?
+              </h2>
+              <div className="mt-6 flex flex-col gap-3">
+                <button
+                  type="button"
+                  disabled={Boolean(navigating)}
+                  onClick={goSolo}
+                  className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white/[0.05] px-4 py-3 text-left transition hover:bg-white/[0.08]"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-white/[0.06] text-white">
+                    <User className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold text-white">
+                      Just me
+                    </span>
+                    <span className="block text-xs text-netflix-muted">
+                      Choose a list and decide alone
+                    </span>
+                  </span>
+                  <ArrowRight className="size-4 text-netflix-muted" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(navigating) || !crew}
+                  onClick={goCrew}
+                  className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-netflix-red/15 px-4 py-3 text-left ring-1 ring-netflix-red/35 transition hover:bg-netflix-red/20 disabled:opacity-50"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-netflix-red/20 text-white">
+                    <Users className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold text-white">
+                      With my crew
+                    </span>
+                    <span className="block text-xs text-netflix-muted">
+                      {crew?.name
+                        ? crew.name
+                        : "Join a crew to decide together"}
+                    </span>
+                  </span>
+                  <ArrowRight className="size-4 text-netflix-muted" />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost mt-4 w-full"
+                disabled={Boolean(navigating)}
+                onClick={() => setDecideStep("idle")}
+              >
+                Cancel
+              </button>
+            </motion.div>
           </motion.div>
-        )}
+        ) : null}
       </AnimatePresence>
     </motion.div>
   );

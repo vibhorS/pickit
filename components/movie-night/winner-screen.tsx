@@ -19,6 +19,8 @@ type WinnerScreenProps = {
   onPickAgain: () => void;
   /** When true, skip the shared-match beat (roulette already revealed). */
   fromRoulette?: boolean;
+  /** Solo picks skip the "It's a Match" shared reveal. */
+  revealMode?: "match" | "direct";
   exitLabel?: string;
 };
 
@@ -26,10 +28,12 @@ export function WinnerScreen({
   movie,
   onPickAgain,
   fromRoulette = false,
+  revealMode,
   exitLabel = "Done for tonight",
 }: WinnerScreenProps) {
+  const skipMatch = revealMode === "direct" || fromRoulette;
   const [phase, setPhase] = useState<"match" | "tonight">(
-    fromRoulette ? "tonight" : "match",
+    skipMatch ? "tonight" : "match",
   );
   const crew = useCrewStore((state) => state.crew);
   const selectedIds = crew?.streamingServices ?? [];
@@ -67,10 +71,10 @@ export function WinnerScreen({
     : null;
 
   useEffect(() => {
-    if (fromRoulette || phase !== "match") return undefined;
+    if (skipMatch || phase !== "match") return undefined;
     const timer = window.setTimeout(() => setPhase("tonight"), 2200);
     return () => window.clearTimeout(timer);
-  }, [fromRoulette, phase]);
+  }, [skipMatch, phase]);
 
   if (phase === "match") {
     return (

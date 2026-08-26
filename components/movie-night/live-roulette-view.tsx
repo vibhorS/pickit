@@ -11,6 +11,8 @@ type LiveRouletteViewProps = {
   startedAt: string;
   winnerId: string;
   onComplete: () => void;
+  introTitle?: string;
+  introSubtitle?: string;
 };
 
 const INTRO_MS = 1600;
@@ -27,6 +29,8 @@ export function LiveRouletteView({
   startedAt,
   winnerId,
   onComplete,
+  introTitle = "We couldn't agree.",
+  introSubtitle = "Let's leave it to fate.",
 }: LiveRouletteViewProps) {
   const [phase, setPhase] = useState<"intro" | "spin">("intro");
   const [tick, setTick] = useState(0);
@@ -69,7 +73,7 @@ export function LiveRouletteView({
           animate={{ opacity: 1, y: 0 }}
           className="text-2xl font-semibold tracking-tight text-white"
         >
-          We couldn&apos;t agree.
+          {introTitle}
         </motion.p>
         <motion.p
           initial={{ opacity: 0 }}
@@ -77,7 +81,7 @@ export function LiveRouletteView({
           transition={{ delay: 0.35 }}
           className="mt-3 text-sm text-netflix-muted"
         >
-          Let&apos;s leave it to fate.
+          {introSubtitle}
         </motion.p>
       </div>
     );

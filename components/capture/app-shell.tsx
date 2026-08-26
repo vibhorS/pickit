@@ -32,6 +32,7 @@ export function AppShell({ children }: AppShellProps) {
     "/decision/",
     "/invite/",
     "/movie-night",
+    "/pick",
   ];
   const hideNavigation = immersivePrefixes.some((prefix) =>
     pathname.startsWith(prefix),
